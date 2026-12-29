@@ -13,14 +13,15 @@ const ramp = new T.DataTexture(new Uint8Array([112, 150, 228, 255]), 4, 1, T.Red
 export const toon = (color: number, outline = true) => { const m = new T.MeshToonMaterial({ color, gradientMap: ramp }); m.onBeforeCompile = edge; m.userData.outlineParameters = { visible: outline, thickness: .0035 }; return m; };
 const mesh = (g: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); return o; };
 
-const LOOPS = ['Idle_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop'] as const, POSES = ['shot', 'Jump_Loop', 'Hit_Knockback', 'LayToIdle', 'Hit_Chest'] as const;
-type Name = typeof LOOPS[number] | typeof POSES[number];
+const LOOPS = ['Idle_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop'] as const, POSES = ['shot', 'Jump_Loop', 'Hit_Knockback', 'LayToIdle', 'Hit_Chest'] as const, EMOTES = ['Idle_FoldArms_Loop', 'Dance_Loop'] as const;
+export type Emote = typeof EMOTES[number];
+type Name = typeof LOOPS[number] | typeof POSES[number] | Emote;
 const body: Record<string, T.Object3D> = {}, clips = {} as Record<Name, T.AnimationClip>;
 export async function loadDolls() {
   const l = new GLTFLoader(), base = import.meta.env.BASE_URL, [m, f, j] = await Promise.all([l.loadAsync(base + 'male.glb'), l.loadAsync(base + 'female.glb'), fetch(base + 'clips.json').then(r => r.json())]);
   body.m = m.scene; body.f = f.scene; const hip = m.scene.getObjectByName('pelvis')!.position.z;
   for (const c of j as { name: Name; dur: number; n: number; bones: string[]; q: string; y: number[] }[]) {
-    if (![...LOOPS, ...POSES].includes(c.name as never)) continue;
+    if (![...LOOPS, ...POSES, ...EMOTES].includes(c.name as never)) continue;
     const raw = new Int16Array(Uint8Array.from(atob(c.q), x => x.charCodeAt(0)).buffer), t = Array.from({ length: c.n }, (_, i) => c.dur * i / (c.n - 1)), B = c.bones.length;
     clips[c.name] = new T.AnimationClip(c.name, c.dur, [new T.NumberKeyframeTrack('pelvis.position[z]', t, c.y.map(y => hip + y)),
       ...c.bones.map((b, k) => { const v = new Float32Array(c.n * 4); for (let i = 0; i < c.n; i++) for (let e = 0; e < 4; e++) v[i * 4 + e] = raw[(i * B + k) * 4 + e] / 32767; return new T.QuaternionKeyframeTrack(b + '.quaternion', t, v); })]);
@@ -32,7 +33,7 @@ function turn(b: T.Object3D, q: T.Quaternion) { b.parent!.getWorldQuaternion(q2)
 interface Arm { up: T.Object3D; lo: T.Object3D; hand: T.Object3D; s: number; w: number; t: T.Vector3 }
 
 export class Doll {
-  root = new T.Group(); shadow: T.Mesh; ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>; ballAt = V(); dunk = false; cheer = 0;
+  root = new T.Group(); shadow: T.Mesh; ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>; ballAt = V(); dunk = false; cheer = 0; emote: Emote | null = null;
   private mix: T.AnimationMixer; private act = {} as Record<Name, T.AnimationAction>; private bone: Record<string, T.Object3D> = {}; private arms: Arm[]; private k: number; private mats: Record<string, T.Material> = {}; private glow = 0; private aura = new T.Group();
   private side = -1; private raw: [T.Object3D, T.Quaternion][] = []; private lastCross = -1; private ph = 0; private lean = 0; private roll = 0; private hipYaw = 0;
   constructor(public c: Char, public team: 0 | 1) {
@@ -60,7 +61,7 @@ export class Doll {
     const nt = new T.CanvasTexture(no); nt.colorSpace = T.SRGBColorSpace; const nm = new T.MeshBasicMaterial({ map: nt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }); nm.userData.outlineParameters = { visible: false }; const back = mesh(new T.PlaneGeometry(.25 * k, .25 * k), nm); back.position.copy(at('spine_03')); back.position.y += .02 * k; back.position.z -= (girl ? .14 : .19) * k; back.rotation.y = Math.PI; this.root.add(back); back.updateMatrixWorld(true); this.bone.spine_03.attach(back);
     H.traverse(o => o.castShadow = true); for (const s of ['hand_l', 'hand_r']) this.bone[s].scale.setScalar(1.12);
     this.arms = [-1, 1].map(s => { const e = s < 0 ? '_r' : '_l'; return { up: this.bone['upperarm' + e], lo: this.bone['lowerarm' + e], hand: this.bone['hand' + e], s, w: 0, t: V() }; });
-    this.mix = new T.AnimationMixer(m); for (const n of [...LOOPS, ...POSES]) { const a = this.act[n] = this.mix.clipAction(clips[n]); a.play(); a.weight = n === 'Idle_Loop' ? 1 : 0; if (POSES.includes(n as never)) a.timeScale = 0; else a.time = Math.random() * a.getClip().duration; }
+    this.mix = new T.AnimationMixer(m); for (const n of [...LOOPS, ...POSES, ...EMOTES]) { const a = this.act[n] = this.mix.clipAction(clips[n]); a.play(); a.weight = n === 'Idle_Loop' ? 1 : 0; if (POSES.includes(n as never)) a.timeScale = 0; else a.time = Math.random() * a.getClip().duration; }
     this.raw = ['pelvis', 'spine_01', 'spine_03', 'neck_01', 'upperarm_l', 'lowerarm_l', 'upperarm_r', 'lowerarm_r'].map(n => [this.bone[n], this.bone[n].quaternion.clone()]);
     const flat = (color: number, opacity: number) => { const f = new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }); f.userData.outlineParameters = { visible: false }; return f; };
     const am = flat(c.color, .85), ag = new T.ConeGeometry(.055, .42, 4); for (let i = 0; i < 9; i++) { const t = i / 9 * Math.PI * 2, f = mesh(ag, am, Math.sin(t) * .52, .2, Math.cos(t) * .52); f.scale.y = i % 2 ? .6 : 1; f.rotation.order = 'YXZ'; f.rotation.set(.35, t, 0); this.aura.add(f); } this.aura.add(flame(c.color)); this.aura.visible = false; this.root.add(this.aura);
@@ -84,7 +85,7 @@ export class Doll {
     else if (k === 'shot' && a.t < .24) { pose = 'shot'; time = a.t; } else if (p.y > .04) { pose = 'Jump_Loop'; time = .1; }
     else if (k === 'fall') { if (a.t < .55) { pose = 'Hit_Knockback'; time = a.t / .55 * .8; } else { pose = 'LayToIdle'; time = clamp((a.t - .7) / (a.dur - .7), 0, 1) * 1.5; } }
     else if (k === 'stumble' || k === 'flub') { pose = 'Hit_Chest'; time = Math.min(.32, a.t * .5); }
-    if (pose) { w[pose] = 1; this.act[pose].time = time; } else if (low) { w.Crouch_Idle_Loop = 1 - run; w.Crouch_Fwd_Loop = run; } else { w.Idle_Loop = 1 - run; w.Jog_Fwd_Loop = run * (1 - fast); w.Sprint_Loop = run * fast; }
+    if (pose) { w[pose] = 1; this.act[pose].time = time; } else if (this.emote && !ball) w[this.emote] = 1; else if (low) { w.Crouch_Idle_Loop = 1 - run; w.Crouch_Fwd_Loop = run; } else { w.Idle_Loop = 1 - run; w.Jog_Fwd_Loop = run * (1 - fast); w.Sprint_Loop = run * fast; }
     const g = 1 - Math.exp(-dt * (pose ? 22 : 13)); for (const n in this.act) { const x = this.act[n as Name]; x.weight += ((w[n as Name] ?? 0) - x.weight) * g; }
     // 옆걸음·뒷걸음: 다리를 가는 쪽으로 돌리고 뒤로 갈 때는 거꾸로 돌린다
     let rel = sp > .5 ? Math.atan2(p.vx, p.vz) - rootY : 0; rel = Math.atan2(Math.sin(rel), Math.cos(rel)); const back = Math.abs(rel) > 1.75; if (back) rel -= Math.sign(rel) * Math.PI;

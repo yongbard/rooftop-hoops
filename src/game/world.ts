@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { toon } from './doll.ts';
 
 export const NOISE = /* glsl */`float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.), f.x), f.y); } float fbm(vec2 p){ return ns(p) * .5 + ns(p * 2.1 + 7.) * .27 + ns(p * 4.3 + 3.) * .15 + ns(p * 8.7) * .08; }`;
@@ -11,7 +12,7 @@ export const SUN = new T.Vector3(11, 1.2, -46);
 
 /** 안 움직이는 물건을 색마다 하나로 묶는다. keep 은 그대로 둔다 */
 export function pack(root: T.Object3D, keep: T.Object3D[] = []) {
-  root.updateMatrixWorld(true); const by = new Map<string, T.Mesh[]>(); root.traverse(o => { const m = o as T.Mesh<T.BufferGeometry, T.MeshToonMaterial>; if (!m.isMesh || !m.material.isMeshToonMaterial || m.children.length || keep.includes(m)) return; const k = m.material.color.getHex() + '/' + m.castShadow; by.set(k, [...by.get(k) ?? [], m]); });
+  root.updateMatrixWorld(true); const by = new Map<string, T.Mesh[]>(); root.traverse(o => { const m = o as T.Mesh<T.BufferGeometry, T.MeshToonMaterial>; if (!m.isMesh || !m.material.isMeshToonMaterial || m.children.length || keep.includes(m)) return; const k = m.material.color.getHex() + '/' + m.castShadow + (m.material.map?.uuid ?? ''); by.set(k, [...by.get(k) ?? [], m]); });
   for (const l of by.values()) { if (l.length < 2) continue; const g = mergeGeometries(l.map(m => { const q = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); return q.applyMatrix4(m.matrixWorld); })), o = new T.Mesh(g, l[0].material); o.castShadow = l[0].castShadow; o.receiveShadow = l[0].receiveShadow; for (const m of l) { m.removeFromParent(); m.geometry.dispose(); } root.add(o); }
 }
 const seeded = (s: number) => () => (s = s * 16807 % 2147483647) / 2147483647;
@@ -62,6 +63,18 @@ export function flood(x: number, z: number, tx: number, tz: number) {
   for (const s of [-.22, .22]) { const l = new T.Mesh(new T.CircleGeometry(.15, 16), quiet(new T.MeshBasicMaterial({ color: new T.Color(5, 4.4, 3.3) }))); l.position.set(s, 0, .09); head.add(l); }
   const H = 7.6, c = new T.Mesh(new T.CylinderGeometry(.3, 2.7, H, 28, 1, true).translate(0, -H / 2, 0), shader(shared, 'varying vec3 n, v; varying float y; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); v = normalize(-q.xyz); y = uv.y; gl_Position = projectionMatrix * q; }', 'varying vec3 n, v; varying float y; uniform float dusk; void main(){ float e = pow(abs(dot(n, v)), 2.2); gl_FragColor = vec4(vec3(1., .84, .6) * e * y * y * (.05 + dusk * .16), 1.);', { transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
   c.position.copy(top); c.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), to.sub(top).normalize()); g.add(c); return g;
+}
+const models: Record<string, T.Object3D> = {};
+/** 재질 이름마다 우리 그림에 맞는 밝은 색 */
+const PAINT: Record<string, number> = { Wood: 0xc98a54, DarkWood: 0x8f5a3c, LightMetal: 0x8d93ad, Black: 0x4a4360, Orange: 0xf0683a, White: 0xf6efe0, metal: 0xd9d2e0, metalDark: 0x8f86a3, _defaultMat: 0xf6efe0, metalRed: 0x8f86a3, dark: 0x4a4360, 'Material.013': 0x2f2a44, 'Material.001': 0xf2c14e, BlackStruss: 0x4a4360, 'Material.014': 0xd9d2e0 };
+/** 받아 온 소품을 옥상에 놓는다. 못 받으면 그 물건만 없이 한다 */
+export async function loadProps() { const g = new T.Group(), l = new GLTFLoader(); await Promise.all(['bench', 'bin', 'cone', 'crate', 'dish', 'fridge', 'speaker'].map(n => l.loadAsync(`${import.meta.env.BASE_URL}props/${n}.glb`).then(o => { models[n] = o.scene; }, () => {})));
+  put(g, 'bench', -9, 0, 5.4, .8, Math.PI / 2); put(g, 'fridge', .9, 0, -1.6, 1.9); put(g, 'crate', 1.75, 0, -1.5, .5, .2); put(g, 'crate', 1.8, .5, -1.5, .5, -.25); put(g, 'speaker', -.6, 0, -1.4, .95, .15); put(g, 'bin', -4.6, 0, -1.3, .8); put(g, 'cone', 5.6, 0, -1.2, .6); put(g, 'cone', -8.7, 0, .6, .6); put(g, 'dish', 8.2, 0, -1.8, 1.7, -.5); pack(g); return g;
+}
+/** 소품을 바닥에 세운다. h 는 높이, ry 는 도는 각도 */
+function put(g: T.Group, n: string, x: number, y: number, z: number, h: number, ry = 0) {
+  if (!models[n]) return; const o = models[n].clone(), b = new T.Box3().setFromObject(o), k = h / (b.max.y - b.min.y), at = new T.Matrix4().makeRotationY(ry).setPosition(x, y, z).multiply(new T.Matrix4().makeScale(k, k, k)).multiply(new T.Matrix4().makeTranslation(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2)); o.updateMatrixWorld(true);
+  o.traverse(q => { const m = q as T.Mesh; if (!m.isMesh) return; const a = m.material as T.MeshStandardMaterial, s = m.geometry.clone().applyMatrix4(at.clone().multiply(m.matrixWorld)), t = toon(a.map ? 0xffffff : PAINT[a.name] ?? 0xd9d2e0); if (a.transparent) return; t.map = a.map; for (const e of Object.keys(s.attributes)) if (!['position', 'normal', 'uv'].includes(e)) s.deleteAttribute(e); if (!s.attributes.uv) s.setAttribute('uv', new T.BufferAttribute(new Float32Array(s.attributes.position.count * 2), 2)); const w = new T.Mesh(s, t); w.castShadow = w.receiveShadow = true; g.add(w); });
 }
 /** 철망 밖 옥상 살림: 실외기, 배기구, 화분, 빨래, 물통 */
 export function props() {

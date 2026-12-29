@@ -14,7 +14,7 @@ const pack = (name, dur, frames, y, bones = BONES) => ({ name, dur, n: frames.le
 /** 월드 회전 묶음 → 이 뼈대의 부모 기준 회전 */
 function local(w) { return Object.keys(w).map(b => { const i = T.id[b], pn = T.j.nodes[T.par[i]].name, pq = w[pn] ?? rest[T.par[i]].q; return pq.clone().invert().multiply(w[b]).toArray(); }); }
 const out = [], hipY = rest[T.id.pelvis].p.y;
-for (const [f, names] of [[U1, ['Idle_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Jump_Start', 'Jump_Loop', 'Jump_Land', 'Death01', 'Hit_Chest', 'Walk_Loop', 'Dance_Loop']], [U2, ['Hit_Knockback', 'LayToIdle', 'OverhandThrow', 'Yes']]]) {
+for (const [f, names] of [[U1, ['Idle_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Jump_Start', 'Jump_Loop', 'Jump_Land', 'Death01', 'Hit_Chest', 'Walk_Loop', 'Dance_Loop']], [U2, ['Hit_Knockback', 'LayToIdle', 'OverhandThrow', 'Yes', 'Idle_FoldArms_Loop']]]) {
   const g = glb(f), r0 = world(g);
   for (const name of names) {
     const a = g.j.animations.find(x => x.name === name), tr = a.channels.map(c => ({ n: c.target.node, p: c.target.path, t: g.acc(a.samplers[c.sampler].input), v: g.acc(a.samplers[c.sampler].output) })), dur = Math.max(...tr.map(x => x.t.at(-1))), N = Math.max(2, Math.round(dur * FPS) + 1), fr = [], ys = [], bones = name === 'Idle_Loop' ? [...BONES, ...FING] : BONES;

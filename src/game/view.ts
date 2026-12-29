@@ -72,8 +72,9 @@ export class View {
   private star: Doll | null = null; private starT = 0; private happy = false; turn = 0;
   show(c: Char | null, team: 0 | 1 = 0, happy = false) { if (this.star) this.drop(this.star); this.star = c ? new Doll(c, team) : null; this.starT = this.turn = 0; this.happy = happy; if (this.star) { this.scene.add(this.star.root, this.star.shadow); shared.dusk.value = happy ? .8 : .3; } for (const d of this.dolls) d.root.visible = d.shadow.visible = d.ring.visible = !c; this.ball.visible = this.ballShadow.visible = !happy; }
   private showing(sim: Sim, dt: number) {
-    const d = this.star!, tall = this.w < this.h, x = tall ? 0 : -this.cam.aspect * .335, p = { ...sim.p[0], team: d.team, x, y: 0, z: 7, vx: 0, vz: 0, hold: false, ultT: 0, act: { ...sim.p[0].act, k: 'none' as const }, c: d.c, face: .15 + this.turn + Math.sin((this.starT += dt) * .6) * .14 }; if (this.happy && d.cheer < 1) d.cheer = 3;
-    d.update(p, !this.happy, dt, { carrier: null, ball: { ...sim.ball, mode: 'held', x: 99 } } as unknown as Sim); this.ball.position.copy(d.ballAt); this.ball.rotation.x -= dt * 5; this.ballShadow.position.set(d.ballAt.x, .02, d.ballAt.z); this.cam.position.set(0, 1.4, tall ? 11.2 : 10.55); this.cam.lookAt(0, tall ? .3 : 1.08, 7); this.cam.updateMatrixWorld();
+    const d = this.star!, tall = this.w < this.h, x = tall ? 0 : -this.cam.aspect * .335, p = { ...sim.p[0], team: d.team, x, y: 0, z: 7, vx: 0, vz: 0, hold: false, ultT: 0, act: { ...sim.p[0].act, k: 'none' as const }, c: d.c, face: .15 + this.turn + Math.sin((this.starT += dt) * .6) * .14 }; const rest = !this.happy && this.starT % 15 > 9; d.emote = this.happy ? 'Dance_Loop' : rest ? 'Idle_FoldArms_Loop' : null; // 로비에서는 공을 튀기다가 발 옆에 내려놓고 팔짱을 낀다
+    const b = this.ball.position; if (rest) b.lerp(this.v.set(x - .5, .12, 7.15), 1 - Math.exp(-dt * 7));
+    d.update(p, !this.happy && !rest, dt, { carrier: null, ball: { ...sim.ball, mode: 'held', x: b.x, y: b.y, z: b.z } } as unknown as Sim); if (!rest) { b.copy(d.ballAt); this.ball.rotation.x -= dt * 5; } this.ballShadow.position.set(b.x, .02, b.z); this.cam.position.set(0, 1.4, tall ? 11.2 : 10.55); this.cam.lookAt(0, tall ? .3 : 1.08, 7); this.cam.updateMatrixWorld();
     for (const t of this.trails) t.mesh.visible = false; this.ballTrail.mesh.visible = false; this.lamp.intensity = 0; this.air(dt); this.kick = 0; this.out(null);
   }
   private shots = new Map<string, string>(); private studio: T.Scene | null = null;
@@ -83,7 +84,7 @@ export class View {
     if (!this.studio) { const s = this.studio = new T.Scene(), l = new T.DirectionalLight(0xfff0dc, 2.7); l.position.set(-3, 4, 6); s.add(l, new T.HemisphereLight(0xffeee2, 0x8f86c4, 1.9)); }
     const o: Pose = POSES[name], S = this.studio, d = new Doll(c, team), H = c.height, W = bust ? 300 : 176, h = bust ? 340 : 176, face = o.face ?? 0, z = 50, run = o.run ?? 0, fx = Math.sin(face), fz = Math.cos(face), dur = o.k === 'shot' ? .85 : .5, at = { x: fx * .8, y: 1.2, z: z + fz * .8 };
     const act = { k: o.k ?? 'none', t: o.t ?? 0, dur, dx: o.k === 'cross' ? 1 : fx, dz: o.k === 'cross' ? 0 : fz, held: true, close: !!o.close, hook: !!o.hook, end: .62, switched: false, again: false, hit: false }, p = { i: 0, team, c, x: 0, z, y: o.y ?? 0, vx: fx * run, vz: fz * run, face, act, hold: !!o.hold, ultT: 0, balance: 100 } as unknown as Player;
-    for (let i = 0; i < 24; i++) { if (o.cheer) d.cheer = .62; d.update(p, !!o.ball, .04, { carrier: null, ball: { mode: 'held', by: 0, to: 0, ...at } } as unknown as Sim); } S.add(d.root);
+    for (let i = 0; i < 24; i++) { if (o.cheer) d.cheer = .62; d.emote = o.emote ?? null; d.update(p, !!o.ball, .04, { carrier: null, ball: { mode: 'held', by: 0, to: 0, ...at } } as unknown as Sim); } S.add(d.root);
     const b = this.ball.clone(); b.visible = !!(o.ball || o.toss); b.position.copy(o.toss ? this.v.set(fx * .85, H * .74, z + fz * .85) : d.ballAt); S.add(b);
     const cam = new T.PerspectiveCamera(18, W / h, .1, 60), span = H * (bust ? .64 : 1.3), y = bust ? H * .82 : H * .56 + (o.y ?? 0); cam.position.set(0, y + .1, z + span / 2 / Math.tan(Math.PI / 20)); cam.lookAt(0, y, z);
     const r = this.r, a = r.getClearAlpha(), was = r.getClearColor(new T.Color()); r.setPixelRatio(1); r.setSize(W, h, false); r.setRenderTarget(null); r.setClearColor(0, 0); r.clear(); this.fx.render(S, cam); const url = this.el.toDataURL(); r.setClearColor(was, a); S.remove(b); this.drop(d); d.root.removeFromParent(); this.w = 0; // 다음 그리기에서 크기를 되돌린다
@@ -115,7 +116,7 @@ export class View {
       case 'rebound': s.puff(sim.ball.x, sim.ball.y, sim.ball.z, 0xffd9a0, { n: 8, speed: 2, size: .1, life: .3 }); break;
     }
   }
-  private flash = 0; private dunked = false; private focus = 0;
+  private flash = 0; dunked = false; private focus = 0;
   /** 바람, 빛, 해 지는 정도처럼 경기와 상관없이 움직이는 것 */
   private air(dt: number) {
     const t = shared.time.value = (shared.time.value + dt) % 3600, k = shared.dusk.value, u = this.post.u, px = this.post.rt.height / (2 * Math.tan(this.cam.fov * Math.PI / 360)); this.sparks.px.value = this.motes.px.value = this.glow.material.uniforms.px.value = px; u.time.value = t; u.dusk.value = k;

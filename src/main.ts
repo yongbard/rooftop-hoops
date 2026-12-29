@@ -12,6 +12,7 @@ import { MOVE_POSE, SKILL_POSE, type PoseName } from './game/poses.ts';
 import { ICON, radar } from './ui.ts';
 import { Controls, type Mode } from './game/controls.ts';
 import { loadDolls } from './game/doll.ts';
+import { loadProps } from './game/world.ts';
 import { beat, mute, setMusic, sfx, wake } from './game/sound.ts';
 
 const $ = <E extends HTMLElement = HTMLElement>(q: string) => document.querySelector<E>(q)!, KEY = 'rooftop-hoops';
@@ -45,7 +46,7 @@ function learnTick() {
   if (l.over) { save.seen = true; store(); lesson = null; playing = ctl.active = false; panel('배우기 끝', '<p>이제 도장 첫 상대와 붙을 만합니다. 막히면 언제든 다시 배울 수 있습니다.</p>', ['도장 깨기', ladder], ['로비', menu]); } else if (l.i !== was || r) { if (l.i !== was) ctl.clear(); teach(); }
 }
 function play() {
-  lesson = null; noteT = 0; paused = false; playing = false; start(true); view.show(null); buttons(); const side = (t: 0 | 1) => sim.p.filter(p => p.team === t).map(p => `<figure style="--c:${hex(p.c)}"><img src="${face(p.c, t)}" alt=""><figcaption><small>${p.c.pos}</small> ${p.c.name}</figcaption></figure>`).join('');
+  lesson = null; noteT = 0; paused = false; playing = false; start(true); view.show(null); buttons(); const side = (t: 0 | 1) => sim.p.filter(p => p.team === t).map(p => `<figure style="--c:${hex(p.c)}"><img src="${t ? view.snap(p.c, 1, 'cool', true) : face(p.c)}" alt=""><figcaption><small>${p.c.pos}</small> ${p.c.name}</figcaption></figure>`).join('');
   $('#vs').innerHTML = `<div class="us"><h2>우리 팀</h2>${side(0)}</div><div class="them"><h2>${foe >= 0 ? LADDER[foe].name : '연습 상대'}</h2>${side(1)}</div><b>VS</b>`; go('vs'); wake(); let done = false;
   const on = () => { if (done) return; done = true; go('game'); playing = ctl.active = true; ctl.clear(); note(sim.off === sim.p[me].team ? '우리 공격' : '수비'); }; $('#vs').onclick = on; setTimeout(on, 2800);
 }
@@ -97,10 +98,10 @@ function hear(e: Ev) {
   if (!playing) return;
   switch (e.k) {
     case 'release': pop(e.by, (e.contest === 'open' ? '노마크' : e.eased ? '막아도 쏜다' : e.contest === 'hand' ? '방해받음' : '바짝 막힘') + (e.by === me && !sim.p[me].act.close ? { good: ' · 타이밍 완벽', ok: '', bad: ' · 타이밍 어긋남' }[e.q] : ''), e.contest === 'open' ? '' : 'bad'); break;
-    case 'score': sfx.swish(); for (const q of sim.p) if (q.team === sim.p[e.by].team) view.dolls[q.i].cheer = q.i === e.by ? 1.4 : .7; pop(e.by, `+${e.pts}`, 'big'); tally[e.by][0] += e.pts; break;
+    case 'score': sfx.swish(); if (e.pts === 3 || view.dunked) sfx.cheer(); for (const q of sim.p) if (q.team === sim.p[e.by].team) view.dolls[q.i].cheer = q.i === e.by ? 1.4 : .7; pop(e.by, `+${e.pts}`, 'big'); tally[e.by][0] += e.pts; break;
     case 'miss': sfx.rim(); break;
     case 'block': sfx.block(); pop(e.by, e.second ? '협력 블록!' : e.caught ? '잡았다!' : '블록!', 'big'); if (e.second) slow = .45; tally[e.by][1]++; if (e.second) tally[e.by][4]++; break;
-    case 'ankle': sfx.ankle(); pop(e.on, e.fall ? '앵클 브레이커!' : '휘청!', e.fall ? 'big' : ''); if (e.fall) slow = .45; tally[e.by][3]++; break;
+    case 'ankle': sfx.ankle(); pop(e.on, e.fall ? '앵클 브레이커!' : '휘청!', e.fall ? 'big' : ''); if (e.fall) { slow = .45; sfx.cheer(); } tally[e.by][3]++; break;
     case 'steal': if (e.ok) { sfx.steal(); pop(e.by, '스틸!', 'big'); tally[e.by][2]++; } break;
     case 'intercept': sfx.steal(); pop(e.by, '가로채기!', 'big'); tally[e.by][2]++; break;
     case 'drive': case 'cross': case 'fake': case 'jump': sfx.shoe(); break;
@@ -117,7 +118,7 @@ function over() {
   // 이긴 팀에서 가장 잘한 선수를 세운다
   const worth = (i: number) => tally[i][0] + tally[i][1] * 1.5 + tally[i][2] * 1.2 + tally[i][3], best = sim.p.filter(p => p.team === (win ? t : 1 - t)).sort((a, b) => worth(b.i) - worth(a.i) || b.i - a.i)[0], ps = sim.p, mine = me, score = sim.score, next = first && save.step < LADDER.length;
   setTimeout(() => {
-    playing = ctl.active = false; view.show(best.c, best.team, true); if (win) sfx.win(); $('#end').className = 'screen ' + (win ? 'win' : 'lose'); $('#mvp').innerHTML = `<small>최고의 선수</small><b>${best.c.name}</b>`;
+    playing = ctl.active = false; view.show(best.c, best.team, true); sfx.clap(); if (win) sfx.win(); $('#end').className = 'screen ' + (win ? 'win' : 'lose'); $('#mvp').innerHTML = `<small>최고의 선수</small><b>${best.c.name}</b>`;
     $('#ebody').innerHTML = `<h2>${win ? '승리' : '패배'}<span>${score[t]} : ${score[1 - t]}</span></h2><table><thead><tr><th></th>${['득점', '블록', '스틸', '흔들기', '협력'].map(v => `<th scope="col">${v}</th>`).join('')}</tr></thead><tbody>${ps.map(p => `<tr class="t${p.team}${p.i === mine ? ' me' : ''}"><th scope="row"><img src="${face(p.c, p.team)}" alt="">${p.c.name}</th>${tally[p.i].map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table><p>${more ? `<em>재능 점수 +${more}</em>` : ''}${first ? next ? `다음 상대는 ${LADDER[save.step].name}` : '도장을 모두 깼습니다!' : ''}</p>`;
     $('#again').textContent = next ? '다음 상대' : '한 판 더'; $('#again').onclick = next ? ladder : play; go('end');
   }, 1300);
@@ -150,7 +151,7 @@ $('#tips').innerHTML = ICON.help; $('#pause').innerHTML = ICON.pause; $('#full')
 document.querySelectorAll<HTMLElement>('.back').forEach(b => { b.innerHTML = ICON.back; b.onclick = menu; }); document.addEventListener('click', e => { if ((e.target as HTMLElement).closest('button')) sfx.tap(); });
 // 로비와 선수 화면에서 선수를 손가락으로 돌려 본다
 for (const q of ['#hero', '#spin']) { const e = $(q); let x = 0; e.addEventListener('pointerdown', v => { e.setPointerCapture(v.pointerId); x = v.clientX; }); e.addEventListener('pointermove', v => { if (!e.hasPointerCapture(v.pointerId)) return; view.turn += (v.clientX - x) * .012; x = v.clientX; }); }
-void Promise.all([loadDolls(), document.fonts.load('20px Black', '옥상').catch(() => {})]).then(() => {
+void Promise.all([loadDolls(), loadProps().then(g => { view.scene.add(g); }), document.fonts.load('20px Black', '옥상').catch(() => {})]).then(() => {
   pick = save.step; last = performance.now(); if (court) { for (const s of SCREENS) $('#' + s).hidden = true; start(false); requestAnimationFrame(frame); return; }
   // 초상 열두 장을 한 장씩 찍으며 막대를 채운다
   let n = 0; const one = () => { if (n < CHARS.length) { if (!sim) start(false); face(CHARS[n++]); $('#load i').style.transform = `scaleX(${n / CHARS.length})`; setTimeout(one); return; } const t = $<HTMLButtonElement>('#title'); view.show(CHARS[save.char]); t.classList.add('ok'); t.disabled = false; $('#tap').textContent = '화면을 눌러 시작'; t.onclick = () => { wake(); menu(); }; requestAnimationFrame(frame); }; one();
