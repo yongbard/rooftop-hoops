@@ -1,51 +1,55 @@
 import { CHARS, type Char } from './chars.ts';
 
 export const DT = 1 / 60, HOOP = { x: 0, y: 3.05, z: 1.6 }, ARC = 6.6, W = 7.5, L = 12, RELEASE = .62, SHOT_CLOCK = 14;
-export interface Input { mx: number; mz: number; shoot: boolean; drive: boolean; pass: boolean; skill: boolean; block: boolean; steal: boolean; hold: boolean; help: boolean }
-export const noInput = (): Input => ({ mx: 0, mz: 0, shoot: false, drive: false, pass: false, skill: false, block: false, steal: false, hold: false, help: false });
-export type Kind = 'none' | 'shot' | 'fake' | 'drive' | 'cross' | 'hes' | 'stop' | 'stepback' | 'spin' | 'power' | 'block' | 'steal' | 'stumble' | 'fall' | 'flub' | 'throw';
-export interface Act { k: Kind; t: number; dur: number; dx: number; dz: number; held: boolean; close: boolean; hook: boolean; end: number; switched: boolean; hit: boolean }
+export interface Input { mx: number; mz: number; shoot: boolean; drive: boolean; pass: boolean; skill: boolean; block: boolean; steal: boolean; hold: boolean; help: boolean; ult: boolean }
+export const noInput = (): Input => ({ mx: 0, mz: 0, shoot: false, drive: false, pass: false, skill: false, block: false, steal: false, hold: false, help: false, ult: false });
+export type Kind = 'none' | 'shot' | 'fake' | 'drive' | 'cross' | 'hes' | 'stop' | 'stepback' | 'spin' | 'power' | 'block' | 'steal' | 'stumble' | 'fall' | 'flub' | 'throw' | 'screen';
+export interface Act { k: Kind; t: number; dur: number; dx: number; dz: number; held: boolean; close: boolean; hook: boolean; end: number; switched: boolean; again: boolean; hit: boolean }
 export interface Player {
   i: number; team: 0 | 1; c: Char; x: number; z: number; vx: number; vz: number; y: number; face: number; act: Act;
   balance: number; calm: number; stamina: number; heat: number; chain: number; hesT: number; quickT: number; cd: number; stealCd: number;
   hold: boolean; helpT: number; missT: number; beat: boolean;
+  /** 궁극기 게이지 0 ~ 100, 남은 시간. pump 는 배로운이 쌓은 페이크 수, trickT 는 딴 데 보기·치고 나가기가 남은 시간 */
+  ult: number; ultT: number; pump: number; pumpT: number; trickT: number;
 }
 export type Result = 'open' | 'hand' | 'tight';
 export type Quality = 'good' | 'ok' | 'bad';
 export type Ev =
-  | { k: 'release'; by: number; contest: Result; q: Quality; three: boolean } | { k: 'score'; by: number; pts: number } | { k: 'miss' }
+  | { k: 'release'; by: number; contest: Result; eased: boolean; q: Quality; three: boolean } | { k: 'score'; by: number; pts: number } | { k: 'miss' }
   | { k: 'block'; by: number; on: number; caught: boolean; second: boolean } | { k: 'ankle'; by: number; on: number; fall: boolean }
-  | { k: 'fake' | 'jump' | 'pass' | 'cross' | 'drive' | 'rebound' | 'intercept' | 'help' | 'switch' | 'chain' | 'flub'; by: number }
+  | { k: 'fake' | 'jump' | 'pass' | 'cross' | 'drive' | 'rebound' | 'intercept' | 'help' | 'switch' | 'chain' | 'flub' | 'ult' | 'screen' | 'trick'; by: number }
   | { k: 'steal'; by: number; ok: boolean } | { k: 'bounce' | 'violation' | 'mustclear' | 'start' | 'over' | 'golden' };
-export interface Ball { mode: 'held' | 'pass' | 'shot' | 'loose'; by: number; to: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; sx: number; sy: number; sz: number; made: boolean; pts: number; tried: number[]; age: number }
+export interface Ball { mode: 'held' | 'pass' | 'shot' | 'loose'; by: number; to: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; sx: number; sy: number; sz: number; made: boolean; pts: number; tried: number[]; age: number; safe: boolean; last: number }
 
 export function rng(seed: number) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const newAct = (k: Kind, dur: number, dx = 0, dz = 0): Act => ({ k, t: 0, dur, dx, dz, held: true, close: false, hook: false, end: RELEASE, switched: false, hit: false });
+const newAct = (k: Kind, dur: number, dx = 0, dz = 0): Act => ({ k, t: 0, dur, dx, dz, held: true, close: false, hook: false, end: RELEASE, switched: false, again: false, hit: false });
+/** 도무진이 다음 동작으로 이을 수 있는 끝 무렵의 길이(초) */
+export const linkWindow = (p: Player) => p.ultT > 0 ? .28 : .19 - .03 * p.chain;
 const CHAINABLE: Kind[] = ['drive', 'cross', 'fake', 'stop'];
 const SPOTS = [{ x: 0, z: 9.3 }, { x: -5.4, z: 6.6 }, { x: 4.2, z: 3.6 }];
 
-export function shotChance(c: Char, d: number, contest: Result, q: Quality) {
+export function shotChance(c: Char, d: number, contest: Result, q: Quality, far = false) {
   const three = d > ARC;
   let p = contest === 'open' ? (three ? { good: .7, ok: .48, bad: .22 } : { good: .9, ok: .7, bad: .42 })[q]
     : (contest === 'hand' ? (three ? .28 : .45) : (three ? .1 : .2)) * { good: 1.15, ok: 1, bad: .6 }[q];
   p *= three ? c.three : d < 2.6 ? c.close * 1.05 : c.mid;
-  if (d > 8) p *= Math.max(.1, 1 - (d - 8) * .28);
+  if (d > 8 && !far) p *= Math.max(.1, 1 - (d - 8) * .28);
   return clamp(p, .02, .97);
 }
 
 export class Sim {
   p: Player[] = []; score = [0, 0]; time: number; clock = SHOT_CLOCK; off: 0 | 1 = 0; needClear = false; phase: 'live' | 'dead' | 'over' = 'dead'; dead = 1; golden = false;
   events: Ev[] = []; rand: () => number; prev: Input[]; ball: Ball; next: 0 | 1 = 0; warn = 0;
-  constructor(teams: [number[], number[]], seed = 1, seconds = 180) {
+  constructor(teams: [(number | Char)[], (number | Char)[]], seed = 1, seconds = 180) {
     this.rand = rng(seed); this.time = seconds;
     teams.forEach((t, team) => t.forEach(ci => this.p.push({
-      i: this.p.length, team: team as 0 | 1, c: CHARS[ci], x: 0, z: 0, vx: 0, vz: 0, y: 0, face: 0, act: newAct('none', 0), balance: 100, calm: 1, stamina: 100, heat: 0, chain: 0,
-      hesT: 0, quickT: 0, cd: 0, stealCd: 0, hold: false, helpT: 0, missT: 9, beat: false,
+      i: this.p.length, team: team as 0 | 1, c: typeof ci === 'number' ? CHARS[ci] : ci, x: 0, z: 0, vx: 0, vz: 0, y: 0, face: 0, act: newAct('none', 0), balance: 100, calm: 1, stamina: 100, heat: 0, chain: 0,
+      hesT: 0, quickT: 0, cd: 0, stealCd: 0, hold: false, helpT: 0, missT: 9, beat: false, ult: 0, ultT: 0, pump: 0, pumpT: 0, trickT: 0,
     })));
     this.prev = this.p.map(noInput);
-    this.ball = { mode: 'held', by: 0, to: 0, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, t: 0, T: 1, sx: 0, sy: 0, sz: 0, made: false, pts: 2, tried: [], age: 0 };
+    this.ball = { mode: 'held', by: 0, to: 0, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, t: 0, T: 1, sx: 0, sy: 0, sz: 0, made: false, pts: 2, tried: [], age: 0, safe: false, last: -1 };
     this.next = this.rand() < .5 ? 0 : 1; this.setup();
   }
   get carrier() { return this.ball.mode === 'held' ? this.p[this.ball.by] : null; }
@@ -61,9 +65,11 @@ export class Sim {
     }
     this.give(this.p[this.off * 3]);
   }
-  give(p: Player) {
+  charge(p: Player, n: number) { if (p.ultT <= 0) p.ult = Math.min(100, p.ult + n * (p.c.charge ?? 1)); }
+  on(p: Player, id: string) { return p.ultT > 0 && p.c.id === id; }
+  give(p: Player, stole = false) {
     const b = this.ball;
-    if (p.team !== this.off) { this.off = p.team; this.needClear = true; this.clock = SHOT_CLOCK; }
+    if (p.team !== this.off) { this.off = p.team; this.needClear = !(stole && p.c.id === 'taeo'); this.clock = SHOT_CLOCK; }
     b.mode = 'held'; b.by = p.i; b.age = 0;
     if (p.act.k === 'shot' || p.act.k === 'fake') p.act = newAct('none', 0);
   }
@@ -71,7 +77,7 @@ export class Sim {
     let r: Result = 'open';
     for (const d of this.foes(p)) {
       if (d.beat || d.missT < (d.c.id === 'ihyeon' ? .1 : .55) || ['fall', 'stumble', 'flub'].includes(d.act.k) || d.act.k === 'block' && d.act.t > .6) continue;
-      const g = dist(p, d); if (g < .98) return 'tight'; if (g < 1.6) r = 'hand';
+      const g = dist(p, d); const s = p.c.id === 'haeon' && dist(p, HOOP) > 4 ? .82 : 1; if (g < .98 * s) return 'tight'; if (g < 1.6 * s) r = 'hand';
     }
     return r;
   }
@@ -81,15 +87,15 @@ export class Sim {
     if (d.balance > 22) return;
     const fall = this.rand() < .45;
     d.act = newAct(fall ? 'fall' : 'stumble', fall ? 1.5 : .8); d.balance = 65; d.missT = 0;
-    this.events.push({ k: 'ankle', by: by.i, on: d.i, fall });
+    this.charge(by, 16); this.events.push({ k: 'ankle', by: by.i, on: d.i, fall });
   }
   begin(p: Player, k: Kind, dur: number, dx = 0, dz = 0) { p.act = newAct(k, dur, dx, dz); }
   /** 도무진: 동작 끝 무렵에 누르면 이어진다. 되면 true, 박자를 놓쳤으면 false, 상관없으면 null */
   link(p: Player): boolean | null {
     if (p.c.id !== 'mujin' || !CHAINABLE.includes(p.act.k)) return null;
     const left = p.act.dur - p.act.t;
-    if (left < .19 - .03 * p.chain && p.chain < 3) { p.chain++; p.stamina -= 8; this.events.push({ k: 'chain', by: p.i }); return true; }
-    if (p.chain > 0) { p.chain = 0; this.begin(p, 'flub', .45); this.events.push({ k: 'flub', by: p.i }); return false; }
+    const ult = this.on(p, 'mujin'); if (left < linkWindow(p) && (ult || p.chain < 3)) { p.chain = Math.min(3, p.chain + 1); p.stamina -= ult ? 0 : 8; this.events.push({ k: 'chain', by: p.i }); return true; }
+    if (ult) return null; if (p.chain > 0) { p.chain = 0; this.begin(p, 'flub', .45); this.events.push({ k: 'flub', by: p.i }); return false; }
     return null;
   }
 
@@ -97,15 +103,16 @@ export class Sim {
     const press = (k: 'shoot' | 'drive' | 'pass' | 'skill' | 'block' | 'steal' | 'help') => now[k] && !was[k];
     const a = p.act, mine = this.carrier === p, free = a.k === 'none', len = Math.hypot(now.mx, now.mz), mx = len > 1 ? now.mx / len : now.mx, mz = len > 1 ? now.mz / len : now.mz;
     p.hold = false;
+    if (now.ult && !was.ult && p.ult >= 100 && !['fall', 'stumble', 'flub'].includes(a.k)) this.ultimate(p);
     if (mine) {
       if (a.k === 'shot') {
         a.held &&= now.shoot;
-        if (press('drive') && p.c.id === 'ideun' && a.close && !a.switched && a.t > .3 && a.t < a.end) {
-          a.switched = true; a.end = Math.max(a.end, a.t + .36); a.dur = a.end + .3;
+        if (press('drive') && p.c.id === 'ideun' && a.close && a.t > .3 && a.t < a.end && (!a.switched || this.on(p, 'ideun') && !a.again)) {
+          a.again = a.switched; a.switched = true; a.end = Math.max(a.end, a.t + .36); a.dur = a.end + .3;
           for (const d of this.foes(p)) if (d.act.k === 'block') d.beat = true;
           this.events.push({ k: 'switch', by: p.i });
         }
-        if (!a.held && a.t < .2 && !a.hook) { p.act = { ...newAct('fake', .45), t: a.t }; this.events.push({ k: 'fake', by: p.i }); }
+        if (!a.held && a.t < .2 && !a.hook) { p.act = { ...newAct('fake', .45), t: a.t }; this.faked(p); }
         return;
       }
       const canLink = CHAINABLE.includes(a.k) && p.c.id === 'mujin', open = free || canLink;
@@ -116,7 +123,7 @@ export class Sim {
       }
       if (press('pass') && !['fall', 'stumble', 'flub', 'throw'].includes(a.k)) { this.pass(p, mx, mz); return; }
       if (press('drive') && p.stamina > 10 && (open || (a.k === 'drive' || a.k === 'cross') && a.t > .12 || a.k === 'hes')) {
-        const l = this.link(p); if (l === false) return;
+        const l = this.link(p); if (l === false) return; const wind = this.on(p, 'seoyoon');
         let dx = mx, dz = mz; const n = Math.hypot(dx, dz);
         if (n < .25) { const d = dist(p, HOOP) || 1; dx = (HOOP.x - p.x) / d; dz = (HOOP.z - p.z) / d; } else { dx /= n; dz /= n; }
         const moving = a.k === 'drive' || a.k === 'cross' || a.k === 'hes' || (l === true && (a.dx || a.dz));
@@ -125,11 +132,11 @@ export class Sim {
             const d = dist(p, HOOP) || 1, hx = (HOOP.x - p.x) / d, hz = (HOOP.z - p.z) / d, side = a.dx * hz - a.dz * hx;
             const s = Math.abs(side) < .15 ? (this.rand() < .5 ? 1 : -1) : -Math.sign(side); dx = hx * .45 + hz * s * .9; dz = hz * .45 - hx * s * .9; const m = Math.hypot(dx, dz); dx /= m; dz /= m;
           }
-          const mult = p.c.handle * (p.hesT > 0 ? 1.7 : 1) * (l ? 1 + .25 * p.chain : 1 / (1 + .5 * p.heat));
-          this.begin(p, 'cross', .38, dx, dz); p.stamina -= 13; if (!l) p.heat++; p.hesT = 0; this.events.push({ k: 'cross', by: p.i });
+          const mult = p.c.handle * (p.hesT > 0 ? 1.7 : 1) * (l ? 1 + .25 * p.chain : 1 / (1 + .5 * p.heat)) * (wind ? 1.6 : 1);
+          this.begin(p, 'cross', .38, dx, dz); if (!wind) p.stamina -= 13; if (!l && !wind) p.heat++; p.hesT = 0; this.events.push({ k: 'cross', by: p.i });
           for (const d of this.foes(p)) if (dist(p, d) < 2.6) this.hurt(d, p, 42 * mult * (Math.hypot(d.vx, d.vz) > 1.5 ? 1 : .75));
         } else {
-          this.begin(p, 'drive', .42, dx, dz); p.stamina -= 14; this.events.push({ k: 'drive', by: p.i });
+          this.begin(p, 'drive', .42, dx, dz); if (!wind) p.stamina -= 14; this.events.push({ k: 'drive', by: p.i });
           for (const d of this.foes(p)) if (dist(p, d) < 2.2) this.hurt(d, p, 12 * p.c.handle);
         }
         return;
@@ -138,15 +145,24 @@ export class Sim {
       return;
     }
     if (press('help')) { p.helpT = 1.8; this.events.push({ k: 'help', by: p.i }); }
-    if (this.off === p.team && this.carrier) { if (press('pass')) p.helpT = 1.2; return; } // 공을 달라는 신호
+    if (this.off === p.team && this.carrier) { if (press('pass')) p.helpT = 1.2; if (press('skill') && p.c.id === 'doha' && free && p.cd <= 0) { this.begin(p, 'screen', 1.3); p.cd = 3; this.events.push({ k: 'screen', by: p.i }); } return; } // 공을 달라는 신호
     if (press('block') && (free || a.k === 'steal' && a.t > .3)) { this.begin(p, 'block', p.c.id === 'ihyeon' ? .76 : 1); p.beat = false; this.events.push({ k: 'jump', by: p.i }); return; }
     if (press('steal') && free && p.stealCd <= 0) { this.begin(p, 'steal', .4); p.stealCd = 1.1; return; }
     p.hold = now.hold && free;
   }
   shoot(p: Player, quick: boolean) {
-    const a = newAct('shot', RELEASE + .3); a.close = dist(p, HOOP) < 2.6; if (quick || p.quickT > 0) a.t = .1;
+    const a = newAct('shot', RELEASE + .3); a.close = dist(p, HOOP) < (this.on(p, 'ideun') ? 4.4 : 2.6); if (quick || p.quickT > 0 || this.on(p, 'jio')) a.t = .1;
     if (p.act.k !== 'none') { a.dx = p.act.dx; a.dz = p.act.dz; }
     p.act = a; p.chain = 0;
+  }
+  faked(p: Player) {
+    this.events.push({ k: 'fake', by: p.i }); if (p.c.id !== 'baroun') return;
+    p.pump = Math.min(3, p.pump + 1); p.pumpT = 2.5;
+    if (this.on(p, 'baroun')) for (const d of this.foes(p)) if (dist(p, d) < 2.2 && !d.hold && d.act.k === 'none') { this.begin(d, 'block', 1); d.beat = true; this.events.push({ k: 'jump', by: d.i }); }
+  }
+  ultimate(p: Player) {
+    p.ult = 0; p.ultT = p.c.ultDur; p.cd = 0; this.events.push({ k: 'ult', by: p.i });
+    if (p.c.id === 'ihyeon') for (const d of this.foes(p)) if (dist(p, d) < 2.8) this.hurt(d, p, 85);
   }
   skill(p: Player, mx: number, mz: number) {
     const a = p.act, k = p.c.skill, d = dist(p, HOOP) || 1, hx = (HOOP.x - p.x) / d, hz = (HOOP.z - p.z) / d, n = Math.hypot(mx, mz), dx = n > .25 ? mx / n : hx, dz = n > .25 ? mz / n : hz;
@@ -162,22 +178,24 @@ export class Sim {
       if (d > 5) return; this.shoot(p, false); p.act.hook = p.act.close = true;
     } else if (k === 'hes') { this.begin(p, 'hes', .3); p.hesT = .9; }
     else if (k === 'stepback') { this.begin(p, 'stepback', .3, -hx, -hz); p.quickT = .8; }
-    else this.begin(p, k, .5, dx, dz);
-    p.cd = 4;
+    else if (k === 'look' || k === 'burst') { p.trickT = 1.5; this.events.push({ k: 'trick', by: p.i }); if (k === 'look') for (const f of this.foes(p)) if (dist(p, f) < 2.6) this.hurt(f, p, 25); }
+    else if (k === 'pump') { this.begin(p, 'fake', .5); this.faked(p); }
+    else this.begin(p, k === 'pin' ? 'spin' : k, .5, dx, dz);
+    p.cd = k === 'pump' ? 1.2 : 4;
   }
   pass(p: Player, mx: number, mz: number, to?: Player) {
     const n = Math.hypot(mx, mz);
     to ??= this.mates(p).sort((a, b) => { const v = (q: Player) => n > .25 ? ((q.x - p.x) * mx + (q.z - p.z) * mz) / (dist(p, q) * n || 1) : Math.min(3, ...this.foes(p).map(f => dist(f, q))); return v(b) - v(a); })[0];
     const d = dist(p, to), T = d / 14 + .06, b = this.ball;
-    Object.assign(b, { mode: 'pass', by: p.i, to: to.i, t: 0, T, sx: p.x, sy: 1.3 + p.y, sz: p.z, tried: [], age: 0 }); this.begin(p, 'throw', .25); p.chain = 0;
+    Object.assign(b, { mode: 'pass', by: p.i, to: to.i, t: 0, T, sx: p.x, sy: 1.3 + p.y, sz: p.z, tried: [], age: 0, safe: p.c.id === 'haram' && p.trickT > 0, last: p.i }); this.begin(p, 'throw', .25); p.chain = 0;
     this.events.push({ k: 'pass', by: p.i });
   }
   release(p: Player) {
     const a = p.act, contest = a.hook && this.contest(p) === 'tight' ? 'hand' : this.contest(p), d = dist(p, HOOP), e = Math.abs(a.t - RELEASE);
     const q: Quality = a.close || a.switched || e < .07 ? 'good' : e < .16 ? 'ok' : 'bad', b = this.ball;
-    a.hit = true;
-    Object.assign(b, { mode: 'shot', by: p.i, t: 0, T: .5 + d * .075, sx: p.x, sy: p.c.height + .45 + p.y, sz: p.z, pts: d > ARC ? 3 : 2, made: this.rand() < shotChance(p.c, d, contest, q), age: 0 });
-    this.events.push({ k: 'release', by: p.i, contest, q, three: d > ARC });
+    a.hit = true; const long = d > ARC, eased = (this.on(p, 'jio') && !a.close || this.on(p, 'haeon') && long || (this.on(p, 'doha') || this.on(p, 'baeksan')) && a.close || this.mates(p).some(m => this.on(m, 'haram'))), felt: Result = eased ? contest === 'tight' ? 'hand' : 'open' : contest, luck = 1 + .06 * p.pump; p.pump = 0;
+    Object.assign(b, { mode: 'shot', by: p.i, t: 0, T: .5 + d * .075, sx: p.x, sy: p.c.height + .45 + p.y, sz: p.z, pts: d > ARC ? 3 : 2, made: this.rand() < shotChance(p.c, d, felt, q, this.on(p, 'haeon')) * luck, age: 0 });
+    this.events.push({ k: 'release', by: p.i, contest, eased, q, three: d > ARC });
     this.tryBlock();
   }
   tryBlock() {
@@ -185,9 +203,9 @@ export class Sim {
     for (const d of this.foes(s)) {
       if (d.act.k !== 'block' || d.beat) continue;
       const u = (d.act.t - .08) / .62;
-      if (u < .12 || u > .78 || dist(s, d) > 1.25 * d.c.reach - (s.act.hook ? .3 : 0)) continue;
-      const second = this.mates(d).some(m => m.missT < 1.2 || m.beat), caught = Math.abs(u - .42) < .14 && this.rand() < (d.c.id === 'geonwoo' ? .8 : .4);
-      this.events.push({ k: 'block', by: d.i, on: s.i, caught, second });
+      const bar = this.on(d, 'geonwoo'); if (u < .12 || u > (bar ? .95 : .78) || dist(s, d) > 1.25 * d.c.reach * (bar ? 1.3 : 1) - (s.act.hook ? .3 : 0)) continue;
+      const second = this.mates(d).some(m => m.missT < 1.2 || m.beat), caught = bar || Math.abs(u - .42) < .14 && this.rand() < (d.c.id === 'geonwoo' ? .8 : .4);
+      this.charge(d, 20); this.events.push({ k: 'block', by: d.i, on: s.i, caught, second });
       if (caught) this.give(d);
       else { const g = dist(s, HOOP) || 1; Object.assign(b, { mode: 'loose', x: s.x, y: 2.7, z: s.z, vx: (s.x - HOOP.x) / g * 4 + (this.rand() - .5) * 5, vy: 1.5, vz: (s.z - HOOP.z) / g * 4 + (this.rand() - .5) * 3, age: 0 }); }
       return;
@@ -220,10 +238,10 @@ export class Sim {
   }
   move(p: Player, inp: Input) {
     const a = p.act, mine = this.carrier === p; let len = Math.hypot(inp.mx, inp.mz), mx = inp.mx, mz = inp.mz; if (len > 1) { mx /= len; mz /= len; len = 1; }
-    for (const k of ['hesT', 'quickT', 'cd', 'stealCd', 'helpT'] as const) p[k] = Math.max(0, p[k] - DT);
-    p.missT += DT; p.calm += DT; p.heat = Math.max(0, p.heat - .4 * DT); p.stamina = Math.min(100, p.stamina + 13 * DT);
+    for (const k of ['hesT', 'quickT', 'cd', 'stealCd', 'helpT', 'ultT', 'trickT', 'pumpT'] as const) p[k] = Math.max(0, p[k] - DT);
+    if (p.pumpT <= 0) p.pump = 0; if (this.phase === 'live') this.charge(p, .3 * DT); p.missT += DT; p.calm += DT; p.heat = Math.max(0, p.heat - .4 * DT); p.stamina = Math.min(100, p.stamina + 13 * DT);
     if (p.calm > .5) p.balance = Math.min(100, p.balance + 24 * DT);
-    let sp = 5.5 * p.c.spd * (mine ? .92 : this.carrier && this.off !== p.team ? .89 : 1) * (p.hold ? .62 : 1), tx = mx * sp, tz = mz * sp, grip = 14;
+    let sp = 5.5 * p.c.spd * (mine ? .92 : this.carrier && this.off !== p.team ? .89 : 1) * (p.hold ? .62 : 1) * (p.c.id === 'taeo' && p.trickT > 0 ? 1.22 : 1), tx = mx * sp, tz = mz * sp, grip = 14;
     a.t += DT; p.y = 0;
     const burst = (v: number) => { tx = a.dx * v; tz = a.dz * v; grip = 40; };
     switch (a.k) {
@@ -234,7 +252,7 @@ export class Sim {
       case 'stepback': burst(6.4); break;
       case 'shot': {
         const up = .28, u = (a.t - up) / (a.dur - up); if (a.t > up) p.y = Math.max(0, 4 * (a.close ? .75 : .5) * u * (1 - u));
-        const d = dist(p, HOOP); if (a.close && d > .9) { tx = (HOOP.x - p.x) / d * 2.6; tz = (HOOP.z - p.z) / d * 2.6; } else tx = tz = 0; grip = 7;
+        const d = dist(p, HOOP), v = this.on(p, 'ideun') ? 5 : 2.6; if (a.close && d > .9) { tx = (HOOP.x - p.x) / d * v; tz = (HOOP.z - p.z) / d * v; } else tx = tz = 0; grip = 7;
         if (!a.hit && mine && (a.t >= (a.close || a.switched ? a.end : .85) || !a.close && !a.held && a.t > .34)) this.release(p); break;
       }
       case 'block': { const u = (a.t - .08) / .62; p.y = u > 0 && u < 1 ? 4 * .85 * u * (1 - u) : 0; tx *= u > 0 && u < 1 ? .45 : .1; tz *= u > 0 && u < 1 ? .45 : .1; grip = 5; if (u >= 1 && !a.hit) { a.hit = true; p.missT = 0; } break; }
@@ -243,12 +261,13 @@ export class Sim {
         if (a.t > .1 && !a.hit) {
           a.hit = true; let ok = false;
           if (c && c.team !== p.team && dist(p, c) < 1.4 && c.y < .1) {
-            const ch = .15 * p.c.steal / c.c.handle + (c.heat > 1 ? .28 : 0) + (c.act.k === 'cross' ? .08 : 0) + (c.act.k === 'flub' || c.act.k === 'stop' ? .25 : 0);
-            ok = this.rand() < ch; if (ok) { c.act = newAct('stumble', .4); this.give(p); }
+            const ghost = this.on(p, 'taeo'), ch = (ghost ? .4 : .15) * p.c.steal / c.c.handle + (c.heat > 1 ? .28 : 0) + (c.act.k === 'cross' ? .08 : 0) + (c.act.k === 'flub' || c.act.k === 'stop' ? .25 : 0);
+            ok = this.rand() < ch; if (ok) { c.act = newAct('stumble', .4); this.charge(p, 18); this.give(p, true); }
           }
-          this.events.push({ k: 'steal', by: p.i, ok }); if (!ok) { a.k = 'stumble'; a.t = 0; a.dur = .45; }
+          this.events.push({ k: 'steal', by: p.i, ok }); if (!ok && !this.on(p, 'taeo')) { a.k = 'stumble'; a.t = 0; a.dur = .45; }
         } break;
       }
+      case 'screen': tx = tz = 0; grip = 20; break;
       case 'fall': tx = tz = 0; grip = 5; break;
       case 'stumble': case 'flub': tx *= .15; tz *= .15; grip = 5; break;
       case 'fake': case 'hes': case 'stop': case 'throw': tx *= .15; tz *= .15; grip = 12; break;
@@ -263,7 +282,8 @@ export class Sim {
     for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {
       const a = this.p[i], b = this.p[j], d = dist(a, b), r = a.team === b.team ? .7 : .84;
       if (d >= r || a.act.k === 'fall' || b.act.k === 'fall' || a.act.k === 'spin' || b.act.k === 'spin') continue;
-      const w = (p: Player) => p.c.power * (p.hold ? 2 : 1) * (p.act.k === 'power' ? 5 : p.act.k === 'stumble' ? .3 : 1), k = w(b) / (w(a) + w(b)), nx = d ? (a.x - b.x) / d : 1, nz = d ? (a.z - b.z) / d : 0, o = r - d;
+      for (const [s, o] of [[a, b], [b, a]]) if (s.act.k === 'screen' && s.team !== o.team && !o.hold && o.act.k === 'none' && Math.hypot(o.vx, o.vz) > 1.5) { this.begin(o, 'stumble', .5); this.charge(s, 5); }
+      const w = (p: Player) => p.c.power * (p.hold ? p.c.id === 'baeksan' ? 6 : 2 : 1) * (p.act.k === 'screen' || this.on(p, 'doha') || this.on(p, 'baeksan') ? 4 : 1) * (p.act.k === 'power' ? 5 : p.act.k === 'stumble' ? .3 : 1), k = w(b) / (w(a) + w(b)), nx = d ? (a.x - b.x) / d : 1, nz = d ? (a.z - b.z) / d : 0, o = r - d;
       a.x += nx * o * k; a.z += nz * o * k; b.x -= nx * o * (1 - k); b.z -= nz * o * (1 - k);
     }
   }
@@ -273,10 +293,10 @@ export class Sim {
     b.t += DT;
     if (b.mode === 'pass') {
       const to = this.p[b.to], u = Math.min(1, b.t / b.T); b.x = b.sx + (to.x - b.sx) * u; b.z = b.sz + (to.z - b.sz) * u; b.y = b.sy + (1.3 - b.sy) * u + .5 * u * (1 - u);
-      for (const d of this.foes(this.p[b.by])) if (!b.tried.includes(d.i) && u > .12 && u < .92 && dist(d, b) < .75 && !['fall', 'stumble'].includes(d.act.k)) {
-        b.tried.push(d.i); if (this.rand() < .3 * d.c.steal) { this.events.push({ k: 'intercept', by: d.i }); this.give(d); return; }
+      for (const d of this.foes(this.p[b.by])) if (!b.safe && !b.tried.includes(d.i) && u > .12 && u < .92 && dist(d, b) < .75 && !['fall', 'stumble'].includes(d.act.k)) {
+        b.tried.push(d.i); if (this.rand() < .3 * d.c.steal * (this.on(d, 'taeo') ? 2 : 1)) { this.charge(d, 18); this.events.push({ k: 'intercept', by: d.i }); this.give(d, true); return; }
       }
-      if (u >= 1) { if (['fall', 'stumble'].includes(to.act.k)) { b.mode = 'loose'; b.vx = b.vz = 0; b.vy = 1; b.age = 0; } else { this.give(to); if (to.c.id === 'jio') to.quickT = .7; } }
+      if (u >= 1) { if (['fall', 'stumble'].includes(to.act.k)) { b.mode = 'loose'; b.vx = b.vz = 0; b.vy = 1; b.age = 0; } else { this.give(to); if (to.c.id === 'jio' || b.safe) to.quickT = .7; } }
       return;
     }
     if (b.mode === 'shot') {
@@ -284,7 +304,7 @@ export class Sim {
       if (u < 1) return;
       const ang = Math.PI * (this.rand() * .9 + .05), v = 1.2 + this.rand() * 2.8;
       Object.assign(b, { mode: 'loose', age: 0, vx: b.made ? 0 : Math.cos(ang) * v, vz: b.made ? 0 : Math.sin(ang) * v, vy: b.made ? -2 : 2.5 + this.rand() * 1.8 });
-      if (b.made) { const s = this.p[b.by]; this.score[s.team] += b.pts; this.events.push({ k: 'score', by: b.by, pts: b.pts }); if (this.golden || this.time <= 0 && this.score[0] !== this.score[1]) { this.phase = 'over'; this.events.push({ k: 'over' }); } else this.stop(s.team ? 0 : 1); }
+      if (b.made) { const s = this.p[b.by]; this.score[s.team] += b.pts; this.charge(s, b.pts * 7); if (b.last >= 0 && b.last !== b.by && this.p[b.last].team === s.team) this.charge(this.p[b.last], 9); this.events.push({ k: 'score', by: b.by, pts: b.pts }); if (this.golden || this.time <= 0 && this.score[0] !== this.score[1]) { this.phase = 'over'; this.events.push({ k: 'over' }); } else this.stop(s.team ? 0 : 1); }
       else { this.clock = SHOT_CLOCK; this.events.push({ k: 'miss' }); }
       return;
     }
@@ -296,9 +316,9 @@ export class Sim {
     let best: Player | null = null, bs = 1e9;
     for (const p of this.p) {
       if (['fall', 'stumble', 'flub'].includes(p.act.k)) continue;
-      const d = dist(p, b), air = p.act.k === 'block' && p.y > .1; if (d > (air ? .95 * p.c.board : .8) || b.y > p.c.height + .35 + p.y) continue;
+      const d = dist(p, b), air = p.act.k === 'block' && p.y > .1; if (d > (air ? .95 * p.c.board : .8) * (this.on(p, 'baeksan') || this.on(p, 'ihyeon') ? 1.4 : 1) || b.y > p.c.height + .35 + p.y) continue;
       const s = d / p.c.board - p.y * .5; if (s < bs) { bs = s; best = p; }
     }
-    if (best) { this.events.push({ k: 'rebound', by: best.i }); this.give(best); }
+    if (best) { this.charge(best, 6); this.events.push({ k: 'rebound', by: best.i }); this.give(best); }
   }
 }

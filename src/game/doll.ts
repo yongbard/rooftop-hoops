@@ -28,12 +28,12 @@ interface Arm { up: T.Object3D; lo: T.Object3D; hand: T.Object3D; s: number; w: 
 
 export class Doll {
   root = new T.Group(); shadow: T.Mesh; ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>; ballAt = V(); dunk = false;
-  private mix: T.AnimationMixer; private act = {} as Record<Name, T.AnimationAction>; private bone: Record<string, T.Object3D> = {}; private arms: Arm[]; private k: number;
+  private mix: T.AnimationMixer; private act = {} as Record<Name, T.AnimationAction>; private bone: Record<string, T.Object3D> = {}; private arms: Arm[]; private k: number; private mats: Record<string, T.Material> = {}; private glow = 0; private aura = new T.Group();
   private side = -1; private raw: [T.Object3D, T.Quaternion][] = []; private lastCross = -1; private ph = 0; private lean = 0; private roll = 0; private hipYaw = 0;
   constructor(c: Char, team: number) {
-    const girl = c.id === 'seoyoon', m = clone(body[girl ? 'f' : 'm']); this.root.add(m); const k = this.k = c.height / (girl ? 1.72 : 1.84), wide = .9 + c.power * .1; m.scale.set(k * wide, k, k * wide);
+    const girl = !!c.girl, m = clone(body[girl ? 'f' : 'm']); this.root.add(m); const k = this.k = c.height / (girl ? 1.72 : 1.84), wide = .9 + c.power * .1; m.scale.set(k * wide, k, k * wide);
     const col: Record<string, number> = { skin: c.skin, jersey: team ? 0x33364f : 0xfdf3dc, shorts: team ? 0xf0683a : 0x1fa79a, shoe: c.color, sock: team ? 0x33364f : 0xffffff, hair: c.hair, eyes: 0x1b1420 };
-    const hair = { seoyoon: ['Hair_SimpleParted'], mujin: ['Hair_Buzzed'], jio: ['Hair_SimpleParted'], ideun: ['Hair_Buzzed'], ihyeon: ['Hair_Buzzed'], geonwoo: ['Hair_Buzzed', 'Hair_Beard'] }[c.id] ?? [], mats: Record<string, T.Material> = {};
+    const hair = { seoyoon: ['Hair_SimpleParted'], mujin: ['Hair_Buzzed'], jio: ['Hair_SimpleParted'], ideun: ['Hair_Buzzed'], ihyeon: ['Hair_Buzzed'], geonwoo: ['Hair_Buzzed', 'Hair_Beard'], haram: ['Hair_SimpleParted'], baroun: ['Hair_SimpleParted'], taeo: ['Hair_Buzzed'], doha: ['Hair_Buzzed'], baeksan: ['Hair_Buzzed', 'Hair_Beard'], haeon: ['Hair_Long'] }[c.id] ?? [], mats = this.mats;
     m.traverse(o => { this.bone[o.name] = o; const s = o as T.SkinnedMesh; if (!s.isMesh) return; if (o.name.startsWith('Hair_')) o.visible = hair.includes(o.name); const n = (s.material as T.Material).name; s.material = mats[n] ??= Object.assign(toon(col[n] ?? c.hair, n !== 'eyes'), { side: n === 'shorts' || n === 'jersey' ? T.DoubleSide : T.FrontSide }); s.castShadow = true; s.frustumCulled = false; });
     const head = this.bone.Head, H = new T.Group(); head.add(H); m.updateWorldMatrix(true, true); head.getWorldQuaternion(q1); H.quaternion.copy(q1.invert()); head.scale.setScalar(1.14); // 머리를 조금 크게
     const hm = mats.hair, cm = toon(c.color); // 머리뼈는 목 끝에 있어서 위로 0.12 가 얼굴 가운데
@@ -41,12 +41,18 @@ export class Doll {
     if (c.id === 'mujin') for (let i = 0; i < 9; i++) { const s = mesh(new T.ConeGeometry(.045, .15, 5), hm, ((i % 3) - 1) * .06, .27 - Math.abs((i % 3) - 1) * .02 - (i / 3 | 0) * .025, .06 - (i / 3 | 0) * .075); s.rotation.set(-.5 - (i / 3 | 0) * .35, 0, -((i % 3) - 1) * .4); H.add(s); }
     if (c.id === 'ideun') for (let i = 0; i < 22; i++) { const y = i / 21, r = Math.sqrt(1 - y * y), a = i * 2.4, z = Math.sin(a) * r; if (z > .35 && y < .6) continue; H.add(mesh(new T.IcosahedronGeometry(.045, 1), hm, Math.cos(a) * r * .1, .15 + y * .12, z * .12 - .01)); }
     if (c.id === 'ihyeon') for (const s of [-1, 1]) H.add(mesh(new T.IcosahedronGeometry(.058, 2), hm, s * .075, .235, -.03), mesh(new T.TorusGeometry(.034, .012, 6, 12), cm, s * .06, .2, -.02));
+    if (c.id === 'haram') for (const s of [-1, 1]) { const t = mesh(new T.CapsuleGeometry(.036, .15, 4, 8), hm, s * .115, .03, -.05); t.rotation.z = s * .25; H.add(t, mesh(new T.TorusGeometry(.036, .014, 6, 12), cm, s * .1, .12, -.05)); }
+    if (c.id === 'baroun') for (const s of [-1, 1]) { const g = mesh(new T.TorusGeometry(.036, .009, 6, 16), cm, s * .046, .125, .125); H.add(g); }
+    if (c.id === 'taeo') for (let i = 0; i < 6; i++) { const a = -.5 + i * .5, s = mesh(new T.IcosahedronGeometry(.05, 1), hm, 0, .15 + Math.cos(a) * .125, -Math.sin(a) * .135); s.scale.set(.75, 1.25, 1.1); H.add(s); }
+    if (c.id === 'doha') { const b = mesh(new T.SphereGeometry(.122, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), cm, 0, .165, -.005); b.scale.set(.92, .95, 1.12); const r = mesh(new T.TorusGeometry(.112, .02, 6, 24), cm, 0, .17, -.005); r.scale.set(.92, 1.12, 1); r.rotation.x = Math.PI / 2; H.add(b, r); }
+    if (c.id === 'baeksan') H.add(mesh(new T.IcosahedronGeometry(.055, 2), hm, 0, .236, -.05), mesh(new T.TorusGeometry(.034, .012, 6, 12), toon(0x46546e), 0, .205, -.04));
     if (c.id === 'jio' || c.id === 'geonwoo') { const b = mesh(new T.TorusGeometry(.088, .012, 6, 24), cm, 0, .152, .012); b.scale.set(1, 1.2, 1.8); b.rotation.x = Math.PI / 2 - .12; H.add(b); }
     H.traverse(o => o.castShadow = true); for (const s of ['hand_l', 'hand_r']) this.bone[s].scale.setScalar(1.12);
     this.arms = [-1, 1].map(s => { const e = s < 0 ? '_r' : '_l'; return { up: this.bone['upperarm' + e], lo: this.bone['lowerarm' + e], hand: this.bone['hand' + e], s, w: 0, t: V() }; });
     this.mix = new T.AnimationMixer(m); for (const n of [...LOOPS, ...POSES]) { const a = this.act[n] = this.mix.clipAction(clips[n]); a.play(); a.weight = n === 'Idle_Loop' ? 1 : 0; if (POSES.includes(n as never)) a.timeScale = 0; else a.time = Math.random() * a.getClip().duration; }
     this.raw = ['pelvis', 'spine_01', 'spine_03', 'neck_01', 'upperarm_l', 'lowerarm_l', 'upperarm_r', 'lowerarm_r'].map(n => [this.bone[n], this.bone[n].quaternion.clone()]);
     const flat = (color: number, opacity: number) => { const f = new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }); f.userData.outlineParameters = { visible: false }; return f; };
+    const am = flat(c.color, .85), ag = new T.ConeGeometry(.055, .42, 4); for (let i = 0; i < 9; i++) { const t = i / 9 * Math.PI * 2, f = mesh(ag, am, Math.sin(t) * .52, .2, Math.cos(t) * .52); f.scale.y = i % 2 ? .6 : 1; f.rotation.order = 'YXZ'; f.rotation.set(.35, t, 0); this.aura.add(f); } this.aura.visible = false; this.root.add(this.aura);
     this.shadow = mesh(new T.CircleGeometry(.34, 20), flat(0x2b1430, .22)); this.ring = new T.Mesh(new T.RingGeometry(.44, .52, 36), flat(team ? 0xff7a45 : 0x54e0cf, .4)); this.shadow.rotation.x = this.ring.rotation.x = -Math.PI / 2;
   }
   private ik(a: Arm, target: T.Vector3 | null, dt: number, fast = 16) {
@@ -60,8 +66,9 @@ export class Doll {
   update(p: Player, ball: boolean, dt: number, sim: Sim) {
     const a = p.act, k = a.k, sp = Math.hypot(p.vx, p.vz), rootY = p.face, L = (x: number, y: number, z: number) => V().set(x, y, z).applyAxisAngle(UP, rootY).add(this.root.position);
     this.root.position.set(p.x, p.y, p.z); this.root.rotation.y = rootY; if (!ball || k !== 'shot') this.dunk = false;
+    const g0 = p.ultT > 0 ? .28 + Math.sin(p.ultT * 9) * .12 : 0; if (g0 !== this.glow) { this.glow = g0; for (const n in this.mats) if (n === 'hair' || n === 'shoe') (this.mats[n] as T.MeshToonMaterial).emissive.set(p.c.color).multiplyScalar(g0); } this.aura.visible = g0 > 0; if (g0) { this.aura.rotation.y += dt * 3; this.aura.scale.set(1, .8 + g0 * 1.2, 1); } this.ring.scale.setScalar(g0 ? 1.15 + g0 * .5 : 1);
     // 몸 전체 동작 고르기
-    const w: Partial<Record<Name, number>> = {}, foe = sim.carrier && sim.carrier.team !== p.team && dist(p, sim.carrier) < 3.2 && k === 'none', low = p.hold || foe, run = clamp((sp - .5) / 2, 0, 1), fast = clamp((sp - 5) / 1.8, 0, 1); let time = -1, pose: Name | null = null;
+    const w: Partial<Record<Name, number>> = {}, foe = sim.carrier && sim.carrier.team !== p.team && dist(p, sim.carrier) < 3.2 && k === 'none', hold = p.hold || k === 'screen', low = hold || foe, run = clamp((sp - .5) / 2, 0, 1), fast = clamp((sp - 5) / 1.8, 0, 1); let time = -1, pose: Name | null = null;
     if (k === 'shot' && !a.close || k === 'fake') { pose = 'shot'; time = k === 'fake' ? Math.sin(Math.min(1, a.t / a.dur) * Math.PI) * .27 : a.t < .28 ? a.t : Math.min(1.09, .28 + (a.t - .28) / (a.dur - .28) * .64); }
     else if (k === 'shot' && a.t < .24) { pose = 'shot'; time = a.t; } else if (p.y > .04) { pose = 'Jump_Loop'; time = .1; }
     else if (k === 'fall') { if (a.t < .55) { pose = 'Hit_Knockback'; time = a.t / .55 * .8; } else { pose = 'LayToIdle'; time = clamp((a.t - .7) / (a.dur - .7), 0, 1) * 1.5; } }
@@ -99,7 +106,7 @@ export class Doll {
       else if (k === 'steal') r = V().set(sim.ball.x, 1, sim.ball.z);
       else if (k === 'throw') { r = L(-.14, 1.3 * K, .62 * K); l = L(.14, 1.3 * K, .62 * K); }
       else if (k === 'shot' && a.close) { r = L(-.14, p.c.height * 1.1, .36); }
-      else if (low) { const o = p.hold ? .72 : .5; r = L(-o * K, (p.hold ? 1.05 : .92) * K, .34 * K); l = L(o * K, (p.hold ? 1.3 : 1.05) * K, .38 * K); }
+      else if (low) { const o = hold ? .72 : .5; r = L(-o * K, (hold ? 1.05 : .92) * K, .34 * K); l = L(o * K, (hold ? 1.3 : 1.05) * K, .38 * K); }
       else if (sim.ball.mode === 'pass' && sim.ball.to === p.i || sim.ball.mode === 'loose' && dist(p, sim.ball) < 1.5) { r = L(-.12, 1.25 * K, .42 * K); l = L(.12, 1.25 * K, .42 * K); }
     }
     this.ik(R, r, dt, ball || k === 'block' ? 26 : 12); this.ik(Lf, l, dt, ball || k === 'block' ? 26 : 12);

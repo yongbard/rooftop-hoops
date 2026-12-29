@@ -1,9 +1,9 @@
 import { noInput, type Input } from '../core/sim.ts';
-const KEYS: Record<string, number> = { KeyJ: 0, KeyK: 1, KeyL: 2, KeyI: 3 };
+const KEYS: Record<string, number> = { KeyJ: 0, KeyK: 1, KeyL: 2, KeyI: 3, KeyO: 4 };
 export type Mode = 'ball' | 'off' | 'def';
-const MAP: Record<Mode, (keyof Input | null)[]> = { ball: ['shoot', 'drive', 'pass', 'skill'], off: [null, null, 'pass', null], def: ['block', 'steal', 'hold', 'help'] };
+const MAP: Record<Mode, (keyof Input | null)[]> = { ball: ['shoot', 'drive', 'pass', 'skill', 'ult'], off: [null, null, 'pass', 'skill', 'ult'], def: ['block', 'steal', 'hold', 'help', 'ult'] };
 export class Controls {
-  private down = [false, false, false, false]; private tap = [false, false, false, false]; private stick = { id: -1, x: 0, y: 0, mx: 0, mz: 0 }; private keys = new Set<string>(); private mode: Mode = 'def'; active = false;
+  private down = [false, false, false, false, false]; private tap = [false, false, false, false, false]; private stick = { id: -1, x: 0, y: 0, mx: 0, mz: 0 }; private keys = new Set<string>(); private mode: Mode = 'def'; active = false;
   constructor(pad: HTMLElement, knob: HTMLElement, public buttons: HTMLButtonElement[]) {
     const base = knob.parentElement!;
     pad.addEventListener('pointerdown', e => { if (this.stick.id >= 0) return; pad.setPointerCapture(e.pointerId); Object.assign(this.stick, { id: e.pointerId, x: e.clientX, y: e.clientY, mx: 0, mz: 0 }); base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; base.classList.add('on'); });

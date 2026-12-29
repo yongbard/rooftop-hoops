@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
-import { ARC, HOOP, L, W, type Sim } from '../core/sim.ts';
+import { ARC, HOOP, L, W, linkWindow, type Sim } from '../core/sim.ts';
 import { Doll, toon } from './doll.ts';
 
 const flat = (color: number, o: T.MeshBasicMaterialParameters = {}) => { const m = new T.MeshBasicMaterial({ color, ...o }); m.userData.outlineParameters = { visible: false }; return m; };
@@ -49,7 +49,7 @@ export class View {
   draw(sim: Sim, me: number, dt: number) {
     this.size();
     const b = sim.ball, c = sim.carrier; sim.p.forEach((p, i) => this.dolls[i].update(p, c === p, dt, sim));
-    const mine = this.dolls[me], p = sim.p[me]; if (mine) { const glow = p.c.id === 'mujin' && ['drive', 'cross', 'fake', 'stop'].includes(p.act.k) && p.act.dur - p.act.t < .19 - .03 * p.chain && p.chain < 3; mine.ring.scale.setScalar(glow ? 1.35 : 1); mine.ring.material.color.set(glow ? 0xffffff : 0xffe45c); }
+    const mine = this.dolls[me], p = sim.p[me]; if (mine) { const glow = p.c.id === 'mujin' && ['drive', 'cross', 'fake', 'stop'].includes(p.act.k) && p.act.dur - p.act.t < linkWindow(p) && (p.chain < 3 || p.ultT > 0); if (glow) mine.ring.scale.setScalar(1.35); mine.ring.material.color.set(glow ? 0xffffff : 0xffe45c); }
     // 손에서 떠나거나 손으로 들어올 때 공이 튀지 않게 어긋난 만큼을 짧게 줄여 간다
     const at = c ? this.dolls[c.i].ballAt : this.v.set(b.x, b.y, b.z), who = c ? c.i : -1; if (who !== this.was) { this.off.copy(this.seen).sub(at); if (this.off.length() > 2) this.off.set(0, 0, 0); this.was = who; } this.off.multiplyScalar(Math.exp(-dt * 14));
     this.seen.copy(at).add(this.off); this.ball.position.copy(this.seen); this.ball.rotation.x -= dt * 8; this.ballShadow.position.set(this.seen.x, .02, this.seen.z);
