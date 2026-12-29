@@ -7,8 +7,8 @@ const T = (name: string, habit: string, who: string, k: number, s: Partial<Style
 export const LADDER: Team[] = [
   T('빨래 걷는 날', '몸풀기 상대. 반응이 느리고 페이크에 잘 뜁니다.', 'haram doha baeksan jio', 0.74, { bite: 1.7, react: .15, help: .5, drive: .8 }),
   T('심야 배달', '쉬지 않고 파고듭니다. 버티기로 길을 막으세요.', 'seoyoon taeo ideun haram', 0.93, { drive: 1.6, three: .8, react: .06 }),
-  T('분식집 삼총사', '틈만 나면 밖에서 쏩니다. 떨어지지 마세요.', 'jio haram haeon baroun', 0.92, { three: 1.25, drive: .8, react: .04 }),
-  T('공사장 점심시간', '골밑이 단단하고 리바운드가 셉니다. 밖에서 쏘세요.', 'doha ihyeon baeksan geonwoo', 1.0, { three: .7, drive: 1.2, react: .02 }),
+  T('분식집 삼총사', '틈만 나면 밖에서 쏩니다. 떨어지지 마세요.', 'jio haram haeon baroun', .88, { three: 1.25, drive: .8, react: .04 }),
+  T('공사장 점심시간', '골밑이 단단하고 리바운드가 셉니다. 밖에서 쏘세요.', 'doha ihyeon baeksan geonwoo', 1.04, { three: .7, drive: 1.2, react: .02 }),
   T('거짓말 동호회', '슛의 절반은 페이크입니다. 참았다가 뛰세요.', 'baroun ideun haeon seoyoon', 1.0, { fake: 2.2 }),
   T('골목 그물', '패스길과 손을 노립니다. 공을 오래 끌지 마세요.', 'seoyoon taeo ihyeon jio', 1.03, { steal: 2.6, help: 1.5 }),
   T('야간반', '페이크에 거의 안 속고 둘이서 막습니다. 패스로 푸세요.', 'haram baroun geonwoo doha', 1.05, { bite: .45, help: 2 }),

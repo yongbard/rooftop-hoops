@@ -7,7 +7,7 @@
 혼자 하는 폰·PC 웹 3대3 농구 게임. 심리전, 앵클 브레이커, 블록, 협력 수비가 핵심. 인물·이름·그림·기술은 모두 새로 만든다.
 
 ## 현재 상태
-셋째 판 (2026-12-29): 선수 12명, 선수마다 기술·특성·궁극기, 재능 여섯 가지, 버릇이 다른 상대 여덟 팀의 도장 깨기. 바탕은 슛 페이크, 블록, 앵클 브레이커, 버티기, 스틸, 동료의 두 번째 블록.
+넷째 판 (2026-12-29): 배우기 여덟 과제, 폰 가로·세로 화면, 선수 12명, 선수마다 기술·특성·궁극기, 재능 여섯 가지, 버릇이 다른 상대 여덟 팀의 도장 깨기. 바탕은 슛 페이크, 블록, 앵클 브레이커, 버티기, 스틸, 동료의 두 번째 블록.
 - 배포: https://yongbard.github.io/rooftop-hoops/ (레포 yongbard/rooftop-hoops, main push → Actions 가 시험·빌드·배포)
 - 기록(승패, 재능, 도장)은 그 기기의 브라우저에만 저장된다
 - 남음: 실제 폰에서 조작과 프레임 확인, 해 본 느낌으로 타이밍 조정
@@ -31,12 +31,13 @@ rooftop_hoops_261229/
 │   ├── core/sim.ts               경기 규칙·판정·확률 (화면을 모름)
 │   ├── core/ai.ts                동료와 상대의 판단
 │   ├── core/ladder.ts            도장 깨기 상대 여덟 팀
+│   ├── core/lesson.ts            배우기 과제
 │   ├── core/save.ts              저장 읽기, 재능 점수
 │   ├── core/sim.test.ts, more.test.ts  규칙, 궁극기·새 선수·재능·저장 시험
 │   ├── core/balance.test.ts      AI 끼리 경기로 승률·블록 수·도장 세기 확인
 │   ├── game/                     view(코트·카메라), doll(선수 몸·동작·손과 공 맞추기), controls(터치·키보드), sound
-│   ├── public/                   male.glb, female.glb, clips.json (동작 묶음)
-│   └── tools/                    body.sh·body.py(몸에 농구복), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), menus.mjs(메뉴·도장·재능·궁극기 확인), balance.sh(밸런스 많이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진), sizes.mjs(화면 크기별 잘림 확인)
+│   ├── public/                   male.glb, female.glb, clips.json (동작 묶음), 아이콘, manifest.webmanifest
+│   └── tools/                    body.sh·body.py(몸에 농구복), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), learn.mjs(배우기 끝까지), menus.mjs(메뉴·도장·재능·궁극기 확인), balance.sh(밸런스 많이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진), sizes.mjs(화면 크기별 잘림 확인)
 ├── data/                         git 에 안 넣음: mocap(받은 모션), gen(만든 몸), shots(확인 그림)
 └── conversations/                대화 기록 (git 에 안 넣음)
 ```

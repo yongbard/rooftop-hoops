@@ -53,6 +53,8 @@ export class Ai {
   }
   attack(p: Player, inp: Input) {
     const s = this.s, m = this.mind[p.i], a = p.act, r = this.rand, st = this.style[p.team]; m.pt += DT;
+    // 사람이 달라고 하면 하던 생각을 멈추고 준다. 패스길이 막혔을 때만 기다린다
+    const me = s.p[this.human]; if (me && me.team === p.team && me.helpT > 0 && m.plan !== 'shot' && a.k !== 'shot' && a.k !== 'throw' && this.lane(p, me) > .7) { m.plan = 'none'; this.passTo(p, me, inp); return; }
     if (m.plan === 'drive' && m.pt > .1 && !s.needClear) { const d = dist(p, HOOP), gap = this.near(p); if (d < 2.4 && gap > .9 || gap > 1.7 && m.pt > .3 && this.value(p, gap) > 1.1) { this.plan(p, 'shot', d < 2.6 ? 1 : RELEASE + (r() + r() - 1) * .17); return; } }
     if (m.plan === 'shot') {
       inp.shoot = m.pt < m.until || a.close;

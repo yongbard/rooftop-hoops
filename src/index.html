@@ -7,6 +7,7 @@
 <meta name="description" content="해 질 녘 옥상에서 하는 3대3 농구. 속이고, 참고, 둘이서 막는다">
 <title>옥상 농구</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232a1d3d'/><circle cx='16' cy='16' r='10' fill='%23f07a28'/><path d='M6 16h20M16 6v20' stroke='%232a1d3d' stroke-width='2'/></svg>">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="옥상 농구">
 </head>
 <body>
 <canvas id="view" aria-label="옥상 농구 코트"></canvas>
@@ -21,10 +22,9 @@
 <main id="menu">
   <header><h1>옥상 농구</h1><p>속이고, 참고, 둘이서 막는다. <span id="rec"></span></p></header>
   <section id="cards" role="radiogroup" aria-label="선수 고르기"></section>
-  <section id="info"><p id="tip"></p><div class="row"><button id="howto">하는 법</button><button id="grow">재능</button><button id="free" disabled>연습 경기</button><button id="go" class="main" disabled>불러오는 중</button></div></section>
+  <section id="info"><p id="tip"></p><div class="row"><button id="learn" disabled>배우기</button><button id="snd"></button><button id="grow">재능</button><button id="free" disabled>연습 경기</button><button id="go" class="main" disabled>불러오는 중</button></div></section>
 </main>
 <div id="panel" class="sheet" hidden><div><h2 id="ptitle"></h2><div id="pbody"></div><div class="row"><button id="pb"></button><button id="pa" class="main"></button></div></div></div>
-<div id="turn"><p>폰을 가로로 돌려 주세요</p></div>
 <script type="module" src="/main.ts"></script>
 </body>
 </html>

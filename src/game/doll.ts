@@ -27,7 +27,7 @@ function turn(b: T.Object3D, q: T.Quaternion) { b.parent!.getWorldQuaternion(q2)
 interface Arm { up: T.Object3D; lo: T.Object3D; hand: T.Object3D; s: number; w: number; t: T.Vector3 }
 
 export class Doll {
-  root = new T.Group(); shadow: T.Mesh; ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>; ballAt = V(); dunk = false;
+  root = new T.Group(); shadow: T.Mesh; ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>; ballAt = V(); dunk = false; cheer = 0;
   private mix: T.AnimationMixer; private act = {} as Record<Name, T.AnimationAction>; private bone: Record<string, T.Object3D> = {}; private arms: Arm[]; private k: number; private mats: Record<string, T.Material> = {}; private glow = 0; private aura = new T.Group();
   private side = -1; private raw: [T.Object3D, T.Quaternion][] = []; private lastCross = -1; private ph = 0; private lean = 0; private roll = 0; private hipYaw = 0;
   constructor(c: Char, team: number) {
@@ -65,7 +65,7 @@ export class Doll {
   }
   update(p: Player, ball: boolean, dt: number, sim: Sim) {
     const a = p.act, k = a.k, sp = Math.hypot(p.vx, p.vz), rootY = p.face, L = (x: number, y: number, z: number) => V().set(x, y, z).applyAxisAngle(UP, rootY).add(this.root.position);
-    this.root.position.set(p.x, p.y, p.z); this.root.rotation.y = rootY; if (!ball || k !== 'shot') this.dunk = false;
+    this.cheer = k === 'none' ? Math.max(0, this.cheer - dt) : 0; this.root.position.set(p.x, p.y + Math.abs(Math.sin(this.cheer * 7)) * .16 * Math.min(1, this.cheer * 3), p.z); this.root.rotation.y = rootY; if (!ball || k !== 'shot') this.dunk = false;
     const g0 = p.ultT > 0 ? .28 + Math.sin(p.ultT * 9) * .12 : 0; if (g0 !== this.glow) { this.glow = g0; for (const n in this.mats) if (n === 'hair' || n === 'shoe') (this.mats[n] as T.MeshToonMaterial).emissive.set(p.c.color).multiplyScalar(g0); } this.aura.visible = g0 > 0; if (g0) { this.aura.rotation.y += dt * 3; this.aura.scale.set(1, .8 + g0 * 1.2, 1); } this.ring.scale.setScalar(g0 ? 1.15 + g0 * .5 : 1);
     // 몸 전체 동작 고르기
     const w: Partial<Record<Name, number>> = {}, foe = sim.carrier && sim.carrier.team !== p.team && dist(p, sim.carrier) < 3.2 && k === 'none', hold = p.hold || k === 'screen', low = hold || foe, run = clamp((sp - .5) / 2, 0, 1), fast = clamp((sp - 5) / 1.8, 0, 1); let time = -1, pose: Name | null = null;
@@ -103,6 +103,7 @@ export class Doll {
     } else {
       this.ballAt.set(sim.ball.x, sim.ball.y, sim.ball.z);
       if (k === 'block' && a.t < .72) { const u = clamp(a.t / .2, 0, 1), y = p.c.height * (.75 + .52 * u); r = L(-.13, y, .3); l = L(.17, y - .06, .26); }
+      else if (this.cheer > 0) { r = L(-.32 * K, 2.02 * K + Math.sin(this.cheer * 14) * .06, .08); if (p.c.power > .97) l = L(.32 * K, 2.02 * K + Math.sin(this.cheer * 14 + 1) * .06, .08); }
       else if (k === 'steal') r = V().set(sim.ball.x, 1, sim.ball.z);
       else if (k === 'throw') { r = L(-.14, 1.3 * K, .62 * K); l = L(.14, 1.3 * K, .62 * K); }
       else if (k === 'shot' && a.close) { r = L(-.14, p.c.height * 1.1, .36); }
