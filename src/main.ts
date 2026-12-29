@@ -44,7 +44,7 @@ function start(human: boolean) {
   me = human ? team.indexOf(lead) : -1;
   sim = new Sim([team.map(i => human && i === lead ? grow(CHARS[i], save.grown[mine.id]?.t ?? []) : CHARS[i]), order(team2 ?? rest.slice(0, 3)).map(i => human ? scale(CHARS[i], (rival?.k ?? 1) * lv.k) : CHARS[i])], seed, human && !own ? LENGTHS[save.set.len] : 180, rule);
   ai = new Ai(sim, seed + 1, me, [PLAIN, human ? { ...st, react: Math.max(-.05, st.react + lv.react), bite: st.bite * lv.bite } : PLAIN]); fresh();
-  if (import.meta.env.DEV || location.search.includes('debug')) Object.assign(window, { hoops: { get sim() { return sim; }, get me() { return me; }, get ai() { return ai; }, get lesson() { return lesson; }, get shot() { return shot; }, get save() { return save; }, view, step: tick, set paused(v: boolean) { paused = v; }, cast(a: number[], b: number[]) { me = -1; sim = new Sim([a, b], 1); ai = new Ai(sim, 1); view.players(sim, -1); } } });
+  if (import.meta.env.DEV || location.search.includes('debug')) Object.assign(window, { hoops: { get sim() { return sim; }, get me() { return me; }, get ai() { return ai; }, get lesson() { return lesson; }, get shot() { return shot; }, get save() { return save; }, chars: CHARS, view, step: tick, set paused(v: boolean) { paused = v; }, cast(a: number[], b: number[]) { me = -1; sim = new Sim([a, b], 1); ai = new Ai(sim, 1); view.players(sim, -1); } } });
 }
 /** 새 경기를 시작할 때 지난 경기의 것을 비운다 */
 function fresh() { view.players(sim, me); slow = acc = behind = 0; tally = sim.p.map(() => COUNTS.map(() => 0)); feed = { by: -1, to: -1, t: 0 }; rec = new Recorder(sim.p[Math.max(0, me)].team); label = ''; ctl.clear(); }
@@ -137,7 +137,7 @@ function who(i = save.char, t = tab) {
 const note = (s: string) => { const e = $('#note'); e.textContent = s; e.className = ''; void e.offsetWidth; e.className = 'on'; noteT = 1.8; };
 function pop(i: number, s: string, cls = '') { const p = sim.p[i], q = view.screen(p.x, 2.5 + p.y, p.z), e = document.createElement('span'); e.textContent = s; e.className = cls; e.style.left = Math.max(80, Math.min(innerWidth - 80, q.x)) + 'px'; e.style.top = Math.max(110, q.y) + 'px'; $('#pops').append(e); setTimeout(() => e.remove(), 1100); }
 /** 궁극기 이름이 화면을 가로지르는 띠 */
-function cut(i: number) { const c = sim.p[i].c, e = document.createElement('div'); e.className = 'cut'; e.style.setProperty('--c', '#' + c.color.toString(16).padStart(6, '0')); e.innerHTML = `<img src="${face(c, sim.p[i].team)}" alt=""><b>${c.ult}</b><small>${c.name}</small>`; document.querySelectorAll('.cut').forEach(v => v.remove()); $('#game').append(e); setTimeout(() => e.remove(), 1200); }
+function cut(i: number) { const c = sim.p[i].c, e = document.createElement('div'); e.className = 'cut'; e.style.setProperty('--c', '#' + c.color.toString(16).padStart(6, '0')); e.innerHTML = `<img src="${view.snap(c, sim.p[i].team, 'roar', true)}" alt=""><b>${c.ult}</b><small>${c.name}</small>`; document.querySelectorAll('.cut').forEach(v => v.remove()); $('#game').append(e); setTimeout(() => e.remove(), 1200); }
 function hear(e: Ev) {
   if (!playing) return;
   switch (e.k) {
@@ -188,7 +188,7 @@ let dribT = 0, top1 = 0, sec = 0, KEYS: Record<Mode, [string, PoseName][]>;
 /** 버튼 이름과 그림. 경기 중에 멈칫하지 않게 미리 다 찍어 둔다 */
 function buttons() {
   const c = sim.p[me].c, m = MOVES[c.id], q = MOVE_POSE[c.id], no: [string, PoseName] = ['', 'face']; KEYS = { ball: [['슛', 'shoot'], ['돌파', 'drive'], ['패스', 'toss'], [c.skillName, SKILL_POSE[c.skill]], no, [m.two.name, q.two]], off: [no, no, ['공 줘!', 'cheer'], no, no, [m.off.name, q.off]], def: [['블록', 'block'], ['스틸', 'steal'], ['버티기', 'hold'], ['도움', 'cheer'], no, [m.def.name, q.def]] };
-  for (const l of Object.values(KEYS)) for (const [n, p] of l) if (n) view.snap(c, 0, p); for (const p of sim.p) face(p.c, p.team); btns[4].innerHTML = `<img src="${face(c)}" alt=""><span></span>`;
+  for (const l of Object.values(KEYS)) for (const [n, p] of l) if (n) view.snap(c, 0, p); for (const p of sim.p) { face(p.c, p.team); view.snap(p.c, p.team, 'roar', true); } btns[4].innerHTML = `<img src="${face(c)}" alt=""><span></span>`;
 }
 function hud(dt: number) {
   const p = sim.p[me], m = mode(), key = m; if (key !== label) { label = key; KEYS[m].forEach(([v, pose], i) => { if (i === 4) return; const b = btns[i]; b.classList.toggle('off', !v); b.innerHTML = v ? `<img src="${view.snap(p.c, 0, pose)}" alt=""><span>${v}</span><i></i>` : ''; }); }

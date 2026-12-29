@@ -7,6 +7,8 @@
 혼자 하는 폰·PC 웹 3대3 농구 게임. 심리전, 앵클 브레이커, 블록, 협력 수비가 핵심. 인물·이름·그림·기술은 모두 새로 만든다.
 
 ## 현재 상태
+열한째 판 (2026-12-29): 선수 열두 명의 얼굴, 머리카락, 유니폼, 신발을 새로 만듦(docs/2026-12-29-looks.md). 표정 여덟 가지와 눈 깜빡임, 궁극기를 쓸 때 외치는 얼굴.
+
 열째 판 (2026-12-29): 할 거리를 채움. 동료 고르기, 도장 8팀과 밤의 도장 8팀, 옥상컵(세 번 이기면 우승), 오늘의 한 판(날마다 바뀜), 연습 경기(특별 규칙 8, 장소 4), 슛 대결(60초), 과제 31개로 여는 공 6·유니폼 6·장소 4, 기록, 설정(세기, 경기 길이, 소리, 진동, 버튼 크기, 왼손 배치), 경기 뒤 다시 보기, 선수마다 대사, 끝맺음 화면, 인터넷이 끊겨도 열림. 넣은 것 표는 docs/2026-12-29-complete.md. 아홉째 판: 녹음한 소리(공, 그물, 백보드, 운동화, 함성, 농구장 현장음), 옥상 소품 7가지, 로비 팔짱과 결과 화면 춤. 여덟째 판: 모바일 게임 같은 화면 구성(시작, 로비, 선수, 도장, 대전 소개, 경기, 결과). 일곱째 판: 화면 효과(노을에서 밤으로, 젖은 바닥 반사, 빛 번짐, 입자, 불꽃놀이). 선수마다 기술 여섯(공격 둘, 공 없을 때, 수비, 특성, 궁극기). 선수 설정(모습·기술·특성·궁극기)을 docs/players.md 에 확정하고 게임에 맞춤, 배우기 여덟 과제, 폰 가로·세로 화면, 선수 12명, 선수마다 기술·특성·궁극기, 재능 여섯 가지, 버릇이 다른 상대 여덟 팀의 도장 깨기. 바탕은 슛 페이크, 블록, 앵클 브레이커, 버티기, 스틸, 동료의 두 번째 블록.
 - 배포: https://yongbard.github.io/rooftop-hoops/ (레포 yongbard/rooftop-hoops, main push → Actions 가 시험·빌드·배포)
 - 기록(승패, 재능, 도장)은 그 기기의 브라우저에만 저장된다
@@ -50,8 +52,8 @@ rooftop_hoops_261229/
 │   ├── core/sim.test.ts, more.test.ts, modes.test.ts  규칙, 궁극기·새 선수·재능·저장 시험
 │   ├── core/balance.test.ts      AI 끼리 경기로 승률·블록 수·도장 세기 확인
 │   ├── game/                     view(코트·카메라), doll(선수 몸·동작·손과 공 맞추기), controls(터치·키보드), sound
-│   ├── public/                   male.glb, female.glb, clips.json (동작 묶음), snd/(소리), props/(소품), 아이콘, manifest.webmanifest, sw.js(끊겼을 때 열기)
-│   └── tools/                    body.sh·body.py(몸에 농구복), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), learn.mjs(배우기 끝까지), who.mjs(선수 보기 앞뒤), sheet.mjs(docs/players.md 만들기), looks.mjs(효과 장면), speed.mjs(단계별 그리는 시간), moves.mjs(둘째 기술 버튼 열두 명), sounds.sh(녹음 자르기), extras.mjs(소리·소품·동작 확인), modes.mjs(과제·기록·설정·대회·장소·슛 대결 눌러 보기), offline.mjs(끊긴 채 열기, 점수 합 확인), screens.mjs(메뉴·도장·재능·궁극기 확인), balance.sh(밸런스 많이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진), sizes.mjs(화면 크기별 잘림 확인)
+│   ├── public/                   male.glb, female.glb (몸), heads.bin·face_m.webp·face_f.webp·hair.webp (얼굴과 머리카락), clips.json (동작 묶음), snd/(소리), props/(소품), 아이콘, manifest.webmanifest, sw.js(끊겼을 때 열기)
+│   └── tools/                    body.sh·body.py(몸에 농구복), heads.sh·heads.py·faces.py(얼굴과 머리카락), faces.mjs(열두 명 얼굴 모아 찍기), peek.mjs(화면마다 한 장), versus.mjs(두 주소 속도 비교), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), learn.mjs(배우기 끝까지), who.mjs(선수 보기 앞뒤), sheet.mjs(docs/players.md 만들기), looks.mjs(효과 장면), speed.mjs(단계별 그리는 시간), moves.mjs(둘째 기술 버튼 열두 명), sounds.sh(녹음 자르기), extras.mjs(소리·소품·동작 확인), modes.mjs(과제·기록·설정·대회·장소·슛 대결 눌러 보기), offline.mjs(끊긴 채 열기, 점수 합 확인), screens.mjs(메뉴·도장·재능·궁극기 확인), balance.sh(밸런스 많이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진), sizes.mjs(화면 크기별 잘림 확인)
 ├── data/                         git 에 안 넣음: mocap(받은 모션), gen(만든 몸), snd(받은 녹음과 출처), props(받은 소품과 출처), shots(확인 그림)
 └── conversations/                대화 기록 (git 에 안 넣음)
 ```
@@ -59,7 +61,9 @@ rooftop_hoops_261229/
 ## 실행
 게임: npm run dev (http://localhost:5177), 시험: npm test, 형 검사: npm run typecheck, 빌드: npm run build
 브라우저 확인: npx vite preview --port 4177 을 켠 뒤 node src/tools/play.mjs
-에셋 다시 만들기: bash src/tools/body.sh → data/gen 의 Male.glb, Female.glb 를 src/public 에 male.glb, female.glb 로 복사 → node src/tools/clips.mjs (party_rpg_261116/data/quaternius 필요)
+얼굴과 머리카락 다시 만들기: bash src/tools/heads.sh (data/vroid 필요, 받은 곳은 docs/credits.md)
+
+몸 다시 만들기: bash src/tools/body.sh → data/gen 의 Male.glb, Female.glb 를 src/public 에 male.glb, female.glb 로 복사 → node src/tools/clips.mjs (party_rpg_261116/data/quaternius 필요)
 소리 다시 만들기 (data/snd 필요): bash src/tools/sounds.sh
 밸런스 많이 돌리기 (Git Bash, 프로세스 8개, 1분쯤): bash src/tools/balance.sh 90
 

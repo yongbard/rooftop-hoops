@@ -1,4 +1,4 @@
-// 게임 안의 선수 설정으로 docs/players.md 를 만든다. node src/tools/sheet.mjs
+// 게임 안의 선수 설정으로 docs/players.md 를 만든다. node --experimental-transform-types src/tools/sheet.mjs
 import { writeFileSync } from 'node:fs';
 import { CHARS } from '../core/chars.ts';
 import { MOVES } from '../core/moves.ts';
@@ -6,7 +6,7 @@ import { BARS, SHEET, bar } from '../core/sheet.ts';
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 writeFileSync('docs/players.md', `# 선수 설정
 
-이 문서는 src/core/chars.ts, src/core/moves.ts, src/core/sheet.ts 에서 만든다. 고칠 때는 그 파일들을 고치고 node src/tools/sheet.mjs 를 돌린다.
+이 문서는 src/core/chars.ts, src/core/moves.ts, src/core/sheet.ts 에서 만든다. 고칠 때는 그 파일들을 고치고 node --experimental-transform-types src/tools/sheet.mjs 를 돌린다.
 이름, 모습, 기술은 모두 이 게임을 위해 새로 지었다.
 
 ## 한눈에

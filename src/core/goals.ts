@@ -21,6 +21,6 @@ export const count = (s: Save) => GOALS.filter(g => s.done.includes(g.id)).lengt
 
 /** 과제를 need 개 이루면 열린다. 공: 바탕, 줄. 유니폼: 윗옷, 바지, 번호 */
 export const BALLS = [{ name: '옥상 공', need: 0, c: ['#f07a28', '#3a1a22'] }, { name: '바다', need: 2, c: ['#2f7fd1', '#f6efe0'] }, { name: '딸기 우유', need: 6, c: ['#ff8fb4', '#7a2440'] }, { name: '풀밭', need: 10, c: ['#63b34e', '#1d3a22'] }, { name: '한밤중', need: 16, c: ['#2b2450', '#ffd93b'] }, { name: '금빛', need: 24, c: ['#f2bd2e', '#5a3208'] }];
-export const KITS = [{ name: '우리 옷', need: 0, c: [0xfdf3dc, 0x1fa79a, 0x1b7f74] }, { name: '해바라기', need: 3, c: [0xffd23f, 0x3b3f6b, 0x3b3f6b] }, { name: '하늘', need: 7, c: [0x8fd3ff, 0xffffff, 0x1f5a96] }, { name: '포도', need: 12, c: [0x7a55d1, 0xf6efe0, 0xffe27a] }, { name: '민트 초코', need: 18, c: [0xa5e8d0, 0x5a3a2c, 0x5a3a2c] }, { name: '옥상 주인', need: 26, c: [0xe2ab22, 0x201a33, 0x201a33] }];
+export const KITS = [{ name: '우리 옷', need: 0, c: [0xfff6e4, 0x18a596, 0x12353f] }, { name: '해바라기', need: 3, c: [0xffd23f, 0x3b3f6b, 0x3b3f6b] }, { name: '하늘', need: 7, c: [0x8fd3ff, 0xffffff, 0x1f5a96] }, { name: '포도', need: 12, c: [0x7a55d1, 0xf6efe0, 0xffe27a] }, { name: '민트 초코', need: 18, c: [0xa5e8d0, 0x5a3a2c, 0x5a3a2c] }, { name: '옥상 주인', need: 26, c: [0xe2ab22, 0x201a33, 0x201a33] }];
 /** 과제 수 n 에서 막 열린 것들의 이름 */
 export const opened = (from: number, to: number) => [...BALLS.map(b => ({ ...b, k: '공' })), ...KITS.map(b => ({ ...b, k: '유니폼' })), ...PLACES.map(b => ({ ...b, k: '장소' }))].filter(v => v.need > from && v.need <= to).map(v => `${v.k} ${v.name}`);
