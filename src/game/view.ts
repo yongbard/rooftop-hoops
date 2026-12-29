@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
-import { ARC, HOOP, W, linkWindow, type Ev, type Sim } from '../core/sim.ts';
+import { ARC, HOOP, W, linkWindow, type Ev, type Player, type Sim } from '../core/sim.ts';
+import type { Char } from '../core/chars.ts';
 import { Doll, rim, toon } from './doll.ts';
+import { POSES, type Pose, type PoseName } from './poses.ts';
 import { Post } from './post.ts';
 import { Rings, Sparks, Trail, motes } from './sparks.ts';
 import { NOISE, SUN, city, flood, glows, pack, props, shader, shared, sky } from './world.ts';
@@ -66,10 +68,27 @@ export class View {
     for (const d of this.dolls) this.drop(d); this.dolls = sim.p.map(p => new Doll(p.c, p.team)); for (const t of this.trails) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.dispose(); } this.trails = sim.p.map(p => new Trail(p.c.color, .3)); this.scene.add(...this.trails.map(t => t.mesh)); this.was2 = sim.p.map(() => ({ y: 0, k: 'none' })); this.rockets = [];
     this.dolls.forEach((d, i) => { this.scene.add(d.root, d.shadow, d.ring); if (i === me) { d.ring.material.color.set(0xffe45c); d.ring.material.opacity = 1; } }); if (this.star) for (const d of this.dolls) d.root.visible = d.shadow.visible = d.ring.visible = false;
   }
-  /** 선수 보기: 한 명만 세우고 천천히 돌린다 */
-  private star: Doll | null = null; private starT = 0;
-  show(c: Sim['p'][0]['c'] | null) { if (this.star) this.drop(this.star); this.star = c ? new Doll(c, 0) : null; this.starT = 0; if (this.star) this.scene.add(this.star.root, this.star.shadow); for (const d of this.dolls) d.root.visible = d.shadow.visible = d.ring.visible = !c; this.ball.visible = this.ballShadow.visible = !c; }
-  private showing(sim: Sim, dt: number) { const p = { ...sim.p[0], x: 0, y: 0, z: 7, vx: 0, vz: 0, hold: false, ultT: 0, act: { ...sim.p[0].act, k: 'none' as const }, c: this.star!.c, face: .4 + (this.starT += dt) * .8 }; this.star!.update(p, false, dt, { carrier: null, ball: { ...sim.ball, mode: 'held', x: 99 } } as unknown as Sim); const tall = this.w < this.h; this.cam.position.set(tall ? 0 : 1.6, 1.4, tall ? 10.4 : 11.1); this.cam.lookAt(tall ? 0 : 1.6, tall ? .15 : 1.02, 7); for (const t of this.trails) t.mesh.visible = false; this.ballTrail.mesh.visible = false; this.lamp.intensity = 0; this.air(dt); this.kick = 0; this.out(null); }
+  /** 로비와 선수 화면: 한 명만 세운다. happy 는 경기 뒤 기뻐하는 모습, turn 은 손가락으로 돌린 각도 */
+  private star: Doll | null = null; private starT = 0; private happy = false; turn = 0;
+  show(c: Char | null, team: 0 | 1 = 0, happy = false) { if (this.star) this.drop(this.star); this.star = c ? new Doll(c, team) : null; this.starT = this.turn = 0; this.happy = happy; if (this.star) { this.scene.add(this.star.root, this.star.shadow); shared.dusk.value = happy ? .8 : .3; } for (const d of this.dolls) d.root.visible = d.shadow.visible = d.ring.visible = !c; this.ball.visible = this.ballShadow.visible = !happy; }
+  private showing(sim: Sim, dt: number) {
+    const d = this.star!, tall = this.w < this.h, x = tall ? 0 : -this.cam.aspect * .335, p = { ...sim.p[0], team: d.team, x, y: 0, z: 7, vx: 0, vz: 0, hold: false, ultT: 0, act: { ...sim.p[0].act, k: 'none' as const }, c: d.c, face: .15 + this.turn + Math.sin((this.starT += dt) * .6) * .14 }; if (this.happy && d.cheer < 1) d.cheer = 3;
+    d.update(p, !this.happy, dt, { carrier: null, ball: { ...sim.ball, mode: 'held', x: 99 } } as unknown as Sim); this.ball.position.copy(d.ballAt); this.ball.rotation.x -= dt * 5; this.ballShadow.position.set(d.ballAt.x, .02, d.ballAt.z); this.cam.position.set(0, 1.4, tall ? 11.2 : 10.55); this.cam.lookAt(0, tall ? .3 : 1.08, 7); this.cam.updateMatrixWorld();
+    for (const t of this.trails) t.mesh.visible = false; this.ballTrail.mesh.visible = false; this.lamp.intensity = 0; this.air(dt); this.kick = 0; this.out(null);
+  }
+  private shots = new Map<string, string>(); private studio: T.Scene | null = null;
+  /** 선수를 빈 배경에 찍어 그림 주소로 돌려준다. bust 는 허리 위만. 한 번 찍은 것은 다시 쓴다 */
+  snap(c: Char, team: 0 | 1, name: PoseName, bust = false) {
+    const key = [c.id, team, name, bust].join(), old = this.shots.get(key); if (old) return old;
+    if (!this.studio) { const s = this.studio = new T.Scene(), l = new T.DirectionalLight(0xfff0dc, 2.7); l.position.set(-3, 4, 6); s.add(l, new T.HemisphereLight(0xffeee2, 0x8f86c4, 1.9)); }
+    const o: Pose = POSES[name], S = this.studio, d = new Doll(c, team), H = c.height, W = bust ? 300 : 176, h = bust ? 340 : 176, face = o.face ?? 0, z = 50, run = o.run ?? 0, fx = Math.sin(face), fz = Math.cos(face), dur = o.k === 'shot' ? .85 : .5, at = { x: fx * .8, y: 1.2, z: z + fz * .8 };
+    const act = { k: o.k ?? 'none', t: o.t ?? 0, dur, dx: o.k === 'cross' ? 1 : fx, dz: o.k === 'cross' ? 0 : fz, held: true, close: !!o.close, hook: !!o.hook, end: .62, switched: false, again: false, hit: false }, p = { i: 0, team, c, x: 0, z, y: o.y ?? 0, vx: fx * run, vz: fz * run, face, act, hold: !!o.hold, ultT: 0, balance: 100 } as unknown as Player;
+    for (let i = 0; i < 24; i++) { if (o.cheer) d.cheer = .62; d.update(p, !!o.ball, .04, { carrier: null, ball: { mode: 'held', by: 0, to: 0, ...at } } as unknown as Sim); } S.add(d.root);
+    const b = this.ball.clone(); b.visible = !!(o.ball || o.toss); b.position.copy(o.toss ? this.v.set(fx * .85, H * .74, z + fz * .85) : d.ballAt); S.add(b);
+    const cam = new T.PerspectiveCamera(18, W / h, .1, 60), span = H * (bust ? .64 : 1.3), y = bust ? H * .82 : H * .56 + (o.y ?? 0); cam.position.set(0, y + .1, z + span / 2 / Math.tan(Math.PI / 20)); cam.lookAt(0, y, z);
+    const r = this.r, a = r.getClearAlpha(), was = r.getClearColor(new T.Color()); r.setPixelRatio(1); r.setSize(W, h, false); r.setRenderTarget(null); r.setClearColor(0, 0); r.clear(); this.fx.render(S, cam); const url = this.el.toDataURL(); r.setClearColor(was, a); S.remove(b); this.drop(d); d.root.removeFromParent(); this.w = 0; // 다음 그리기에서 크기를 되돌린다
+    this.shots.set(key, url); return url;
+  }
   private bump(n: number) { if (!this.calm) this.shake = Math.max(this.shake, n); }
   /** 화면이 일렁이며 퍼지는 고리와 잔상. n 은 세기 */
   private hit(x: number, y: number, z: number, n: number) { if (this.calm) return; const u = this.post.u, v = this.v.set(x, y, z).project(this.cam); u.wave.value.set((v.x + 1) / 2, (v.y + 1) / 2); u.at.value.copy(u.wave.value); u.waveT.value = 1; u.punch.value = Math.max(u.punch.value, n); this.kick = Math.max(this.kick, n * .5); }

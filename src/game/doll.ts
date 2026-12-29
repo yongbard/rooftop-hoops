@@ -35,7 +35,7 @@ export class Doll {
   root = new T.Group(); shadow: T.Mesh; ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>; ballAt = V(); dunk = false; cheer = 0;
   private mix: T.AnimationMixer; private act = {} as Record<Name, T.AnimationAction>; private bone: Record<string, T.Object3D> = {}; private arms: Arm[]; private k: number; private mats: Record<string, T.Material> = {}; private glow = 0; private aura = new T.Group();
   private side = -1; private raw: [T.Object3D, T.Quaternion][] = []; private lastCross = -1; private ph = 0; private lean = 0; private roll = 0; private hipYaw = 0;
-  constructor(public c: Char, team: number) {
+  constructor(public c: Char, public team: 0 | 1) {
     const girl = !!c.girl, m = clone(body[girl ? 'f' : 'm']); this.root.add(m); const k = this.k = c.height / (girl ? 1.72 : 1.84), wide = .9 + c.power * .1; m.scale.set(k * wide, k, k * wide);
     const col: Record<string, number> = { skin: c.skin, jersey: team ? 0x33364f : 0xfdf3dc, shorts: team ? 0xf0683a : 0x1fa79a, shoe: c.color, sock: team ? 0x33364f : 0xffffff, hair: c.hair, eyes: 0x1b1420 };
     const hair = { seoyoon: ['Hair_SimpleParted'], mujin: ['Hair_Buzzed'], jio: ['Hair_SimpleParted'], ideun: ['Hair_Buzzed'], ihyeon: ['Hair_Buzzed'], geonwoo: ['Hair_Buzzed', 'Hair_Beard'], haram: ['Hair_SimpleParted'], baroun: ['Hair_SimpleParted'], taeo: ['Hair_Buzzed'], doha: ['Hair_Buzzed'], baeksan: ['Hair_Buzzed', 'Hair_Beard'], haeon: ['Hair_Long'] }[c.id] ?? [], mats = this.mats;

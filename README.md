@@ -7,7 +7,7 @@
 혼자 하는 폰·PC 웹 3대3 농구 게임. 심리전, 앵클 브레이커, 블록, 협력 수비가 핵심. 인물·이름·그림·기술은 모두 새로 만든다.
 
 ## 현재 상태
-일곱째 판 (2026-12-29): 화면 효과(노을에서 밤으로, 젖은 바닥 반사, 빛 번짐, 입자, 불꽃놀이). 선수마다 기술 여섯(공격 둘, 공 없을 때, 수비, 특성, 궁극기). 선수 설정(모습·기술·특성·궁극기)을 docs/players.md 에 확정하고 게임에 맞춤, 배우기 여덟 과제, 폰 가로·세로 화면, 선수 12명, 선수마다 기술·특성·궁극기, 재능 여섯 가지, 버릇이 다른 상대 여덟 팀의 도장 깨기. 바탕은 슛 페이크, 블록, 앵클 브레이커, 버티기, 스틸, 동료의 두 번째 블록.
+여덟째 판 (2026-12-29): 모바일 게임 같은 화면 구성(시작, 로비, 선수, 도장, 대전 소개, 경기, 결과). 일곱째 판: 화면 효과(노을에서 밤으로, 젖은 바닥 반사, 빛 번짐, 입자, 불꽃놀이). 선수마다 기술 여섯(공격 둘, 공 없을 때, 수비, 특성, 궁극기). 선수 설정(모습·기술·특성·궁극기)을 docs/players.md 에 확정하고 게임에 맞춤, 배우기 여덟 과제, 폰 가로·세로 화면, 선수 12명, 선수마다 기술·특성·궁극기, 재능 여섯 가지, 버릇이 다른 상대 여덟 팀의 도장 깨기. 바탕은 슛 페이크, 블록, 앵클 브레이커, 버티기, 스틸, 동료의 두 번째 블록.
 - 배포: https://yongbard.github.io/rooftop-hoops/ (레포 yongbard/rooftop-hoops, main push → Actions 가 시험·빌드·배포)
 - 기록(승패, 재능, 도장)은 그 기기의 브라우저에만 저장된다
 - 남음: 실제 폰에서 조작과 프레임 확인, 해 본 느낌으로 타이밍 조정
@@ -32,6 +32,9 @@ rooftop_hoops_261229/
 │   ├── core/ai.ts                동료와 상대의 판단
 │   ├── core/sheet.ts             선수 설정: 번호, 모습, 기술·특성 설명
 │   ├── core/moves.ts             둘째 공격·공 없을 때·수비 기술 36개(이름, 설명, 조건, 하는 일, AI 가 쓰는 때)
+│   ├── ui.ts                     아이콘 그림, 능력치 도형
+│   ├── title.woff2               제목 글꼴(Black Han Sans)
+│   ├── game/poses.ts             초상과 버튼 그림을 찍을 때의 자세
 │   ├── game/post.ts              그린 화면에 덧입히는 효과
 │   ├── game/world.ts             하늘, 도시, 조명탑, 옥상 소품
 │   ├── game/sparks.ts            입자, 빛 띠, 바닥 고리, 궁극기 불길
@@ -42,7 +45,7 @@ rooftop_hoops_261229/
 │   ├── core/balance.test.ts      AI 끼리 경기로 승률·블록 수·도장 세기 확인
 │   ├── game/                     view(코트·카메라), doll(선수 몸·동작·손과 공 맞추기), controls(터치·키보드), sound
 │   ├── public/                   male.glb, female.glb, clips.json (동작 묶음), 아이콘, manifest.webmanifest
-│   └── tools/                    body.sh·body.py(몸에 농구복), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), learn.mjs(배우기 끝까지), who.mjs(선수 보기 앞뒤), sheet.mjs(docs/players.md 만들기), looks.mjs(효과 장면), speed.mjs(단계별 그리는 시간), moves.mjs(둘째 기술 버튼 열두 명), menus.mjs(메뉴·도장·재능·궁극기 확인), balance.sh(밸런스 많이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진), sizes.mjs(화면 크기별 잘림 확인)
+│   └── tools/                    body.sh·body.py(몸에 농구복), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), learn.mjs(배우기 끝까지), who.mjs(선수 보기 앞뒤), sheet.mjs(docs/players.md 만들기), looks.mjs(효과 장면), speed.mjs(단계별 그리는 시간), moves.mjs(둘째 기술 버튼 열두 명), screens.mjs(메뉴·도장·재능·궁극기 확인), balance.sh(밸런스 많이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진), sizes.mjs(화면 크기별 잘림 확인)
 ├── data/                         git 에 안 넣음: mocap(받은 모션), gen(만든 몸), shots(확인 그림)
 └── conversations/                대화 기록 (git 에 안 넣음)
 ```

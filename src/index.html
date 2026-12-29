@@ -11,21 +11,40 @@
 </head>
 <body>
 <canvas id="view" aria-label="옥상 농구 코트"></canvas>
-<div id="game" hidden>
-  <div id="score"><b id="s0">0</b><div><span id="time">3:00</span><span id="clock">14</span></div><b id="s1">0</b></div>
-  <button id="pause" aria-label="멈추기">Ⅱ</button>
+<button id="title" class="screen" disabled><span class="logo"><b>옥상</b><b>농구</b></span><span id="load"><i></i></span><span id="tap">불러오는 중</span></button>
+<main id="menu" class="screen" hidden>
+  <button id="plate" aria-label="내 선수 보기"><img id="myface" alt=""><span><b id="rank"></b><small id="rec"></small></span></button>
+  <div class="tools"><button id="snd"></button><button id="tips" aria-label="조작법"></button><button id="full" aria-label="전체 화면"></button></div>
+  <div id="hero"></div>
+  <div class="modes">
+    <button id="go" class="mode"><span><b>도장 깨기</b><small id="next"></small><span class="pips"></span></span><span class="cast"></span></button>
+    <button id="free" class="mode"><span><b>연습 경기</b><small>아무 팀이나 만나 한 판</small></span></button>
+    <button id="learn" class="mode"><span><b>배우기</b><small>2분이면 다 익힌다</small></span></button>
+    <nav><button id="info2"></button><button id="grow"></button></nav>
+  </div>
+</main>
+<section id="who" class="screen" hidden aria-label="선수">
+  <header class="bar"><button class="back" aria-label="로비로"></button><h2>선수</h2></header>
+  <div id="spin" aria-hidden="true"></div><div id="wname"></div>
+  <div class="card"><div class="tabs" role="tablist"><button role="tab">능력</button><button role="tab">기술</button><button role="tab">재능</button></div><div id="wbody"></div></div>
+  <div class="strip"><div id="cards" role="radiogroup" aria-label="선수 고르기"></div><button id="wok" class="main">이 선수로</button></div>
+</section>
+<section id="dojo" class="screen" hidden aria-label="도장 깨기">
+  <header class="bar"><button class="back" aria-label="로비로"></button><h2>도장 깨기</h2></header>
+  <div id="map"></div><div class="card" id="foe"></div>
+</section>
+<button id="vs" class="screen" hidden aria-label="바로 시작"></button>
+<div id="game" class="screen" hidden>
+  <div id="score"><span>우리</span><b id="s0">0</b><div><span id="time">3:00</span><span id="clock">14</span></div><b id="s1">0</b><span>상대</span></div>
+  <button id="pause" aria-label="멈추기"></button>
   <div id="note" role="status"></div><div id="pops"></div>
-  <div id="meter" hidden><i></i><em></em></div><div id="bal"><span>중심</span><i></i></div>
+  <div id="meter" hidden><i></i><em></em></div><div id="bal"><i></i><span>중심</span></div>
   <div id="pad"></div><div id="base"><div id="knob"></div></div>
   <div id="btns"><button></button><button></button><button></button><button></button><button id="ult"></button><button></button></div>
 </div>
-<main id="menu">
-  <header><h1>옥상 농구</h1><p>속이고, 참고, 둘이서 막는다. <span id="rec"></span></p><div class="top"><button id="learn" disabled>배우기</button><button id="snd"></button></div></header>
-  <section id="cards" role="radiogroup" aria-label="선수 고르기"></section>
-  <section id="info"><p id="tip"></p><div class="row"><button id="info2">선수 보기</button><button id="grow">재능</button><button id="free" disabled>연습 경기</button><button id="go" class="main" disabled>불러오는 중</button></div></section>
-</main>
-<div id="who" hidden><div id="wbody"></div><div class="row"><button id="wprev">이전</button><button id="wnext">다음</button><button id="wok" class="main">이 선수로</button></div></div>
+<section id="end" class="screen" hidden aria-label="경기 결과"><div id="mvp"></div><div id="ebody"></div><div class="row"><button id="home">로비</button><button id="again" class="main"></button></div></section>
 <div id="panel" class="sheet" hidden><div><h2 id="ptitle"></h2><div id="pbody"></div><div class="row"><button id="pb"></button><button id="pa" class="main"></button></div></div></div>
+<div id="wipe" aria-hidden="true"></div>
 <script type="module" src="/main.ts"></script>
 </body>
 </html>
