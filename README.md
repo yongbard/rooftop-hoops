@@ -34,7 +34,7 @@ rooftop_hoops_261229/
 │   ├── core/balance.test.ts      AI 끼리 경기로 승률·블록 수 확인
 │   ├── game/                     view(코트·카메라), doll(선수 몸·동작·손과 공 맞추기), controls(터치·키보드), sound
 │   ├── public/                   male.glb, female.glb, clips.json (동작 묶음)
-│   └── tools/                    body.sh·body.py(몸에 농구복), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진)
+│   └── tools/                    body.sh·body.py(몸에 농구복), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진), sizes.mjs(화면 크기별 잘림 확인)
 ├── data/                         git 에 안 넣음: mocap(받은 모션), gen(만든 몸), shots(확인 그림)
 └── conversations/                대화 기록 (git 에 안 넣음)
 ```

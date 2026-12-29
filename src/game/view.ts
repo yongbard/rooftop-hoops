@@ -7,7 +7,7 @@ const flat = (color: number, o: T.MeshBasicMaterialParameters = {}) => { const m
 function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }
 
 export class View {
-  scene = new T.Scene(); cam = new T.PerspectiveCamera(42, 2, .1, 120); dolls: Doll[] = []; private r: T.WebGLRenderer; private fx: OutlineEffect; private ball: T.Mesh; private ballShadow: T.Mesh; private net: T.Mesh; private netT = 0; private look = new T.Vector3(0, 1.5, 4); private shake = 0; private v = new T.Vector3(); private seen = new T.Vector3(); private off = new T.Vector3(); private was = -1;
+  scene = new T.Scene(); cam = new T.PerspectiveCamera(42, 2, .1, 120); dolls: Doll[] = []; private r: T.WebGLRenderer; private fx: OutlineEffect; private ball: T.Mesh; private ballShadow: T.Mesh; private net: T.Mesh; private netT = 0; private look = new T.Vector3(0, 1.5, 4); private shake = 0; private v = new T.Vector3(); private seen = new T.Vector3(); private off = new T.Vector3(); private was = -1; private pull = 1; private w = 0; private h = 0;
   constructor(public el: HTMLCanvasElement) {
     this.r = new T.WebGLRenderer({ canvas: el, antialias: true }); this.r.shadowMap.enabled = true; this.fx = new OutlineEffect(this.r, { defaultThickness: .004, defaultColor: [.1, .06, .13] });
     this.scene.background = canvas(4, 256, g => { const q = g.createLinearGradient(0, 0, 0, 256); q.addColorStop(0, '#3d3b78'); q.addColorStop(.45, '#d8627c'); q.addColorStop(.75, '#ffb070'); q.addColorStop(1, '#ffd9a0'); g.fillStyle = q; g.fillRect(0, 0, 4, 256); });
@@ -15,9 +15,10 @@ export class View {
     this.court(); this.city();
     this.ball = new T.Mesh(new T.SphereGeometry(.15, 16, 12), toon(0xf07a28)); this.ball.castShadow = true; this.ballShadow = new T.Mesh(new T.CircleGeometry(.17, 14), flat(0x2b1430, { transparent: true, opacity: .4, depthWrite: false })); this.ballShadow.rotation.x = -Math.PI / 2; this.scene.add(this.ball, this.ballShadow);
     this.net = new T.Mesh(new T.CylinderGeometry(.24, .15, .42, 12, 3, true), flat(0xffffff, { wireframe: true })); this.net.position.set(HOOP.x, HOOP.y - .21, HOOP.z); this.scene.add(this.net);
-    addEventListener('resize', () => this.size()); this.size();
+    this.size();
   }
-  size() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(Math.min(devicePixelRatio, 1.75)); this.fx.setSize(w, h); this.cam.aspect = w / h; this.cam.fov = w / h < 1.6 ? 50 : 40; this.cam.updateProjectionMatrix(); }
+  /** 화면 크기는 그릴 때마다 본다. 폰을 돌리면 크기 알림이 옛 값으로 오는 일이 있다 */
+  private size() { const w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h || w === this.w && h === this.h) return; this.w = w; this.h = h; this.r.setPixelRatio(Math.min(devicePixelRatio, 1.75)); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w / h < 1.6 ? 50 : 40; this.cam.updateProjectionMatrix(); }
   private court() {
     const S = 80, tex = canvas(15 * S, 12.6 * S, g => {
       g.fillStyle = '#46587f'; g.fillRect(0, 0, 15 * S, 13 * S); const X = (x: number) => (x + W) * S, Z = (z: number) => z * S;
@@ -46,6 +47,7 @@ export class View {
   }
   swish() { this.netT = .4; } bump(n: number) { this.shake = n; }
   draw(sim: Sim, me: number, dt: number) {
+    this.size();
     const b = sim.ball, c = sim.carrier; sim.p.forEach((p, i) => this.dolls[i].update(p, c === p, dt, sim));
     const mine = this.dolls[me], p = sim.p[me]; if (mine) { const glow = p.c.id === 'mujin' && ['drive', 'cross', 'fake', 'stop'].includes(p.act.k) && p.act.dur - p.act.t < .19 - .03 * p.chain && p.chain < 3; mine.ring.scale.setScalar(glow ? 1.35 : 1); mine.ring.material.color.set(glow ? 0xffffff : 0xffe45c); }
     // 손에서 떠나거나 손으로 들어올 때 공이 튀지 않게 어긋난 만큼을 짧게 줄여 간다
@@ -53,7 +55,10 @@ export class View {
     this.seen.copy(at).add(this.off); this.ball.position.copy(this.seen); this.ball.rotation.x -= dt * 8; this.ballShadow.position.set(this.seen.x, .02, this.seen.z);
     this.netT = Math.max(0, this.netT - dt); this.net.scale.set(1 - this.netT * .5, 1 + this.netT * 1.1, 1 - this.netT * .5);
     const g = 1 - Math.exp(-dt * 3.2), fx = b.x * .5 + (p?.x ?? 0) * .3, fz = Math.min(7.2, b.z * .5 + (p?.z ?? 4) * .3); this.look.lerp(this.v.set(fx, 1.45 + Math.max(0, Math.min(2.2, b.y - 2.8)) * .45, fz), g); this.shake = Math.max(0, this.shake - dt * .7); const s = this.shake * .25;
-    this.cam.position.set(this.look.x * .8 + (Math.random() - .5) * s, 4.5 + (Math.random() - .5) * s, this.look.z + 8.1); this.cam.lookAt(this.look); this.r.clear(); this.fx.render(this.scene, this.cam);
+    this.cam.position.set(this.look.x * .8 + (Math.random() - .5) * s, 4.5 + this.pull * .42 + (Math.random() - .5) * s, this.look.z + 8.1 + this.pull); this.cam.lookAt(this.look); this.cam.updateMatrixWorld();
+    // 내 선수의 발, 공, 백보드 위가 늘 화면 안에 들도록 카메라를 물린다
+    const at2 = (x: number, y: number, z: number) => this.v.set(x, y, z).project(this.cam), hoop = at2(HOOP.x, 4.05, 1.2).y; let over = hoop - .94; for (const q of p ? [p, b] : [b]) { const n = at2(q.x, 0, q.z + .3); over = Math.max(over, -.8 - n.y, Math.abs(n.x) - .88); }
+    this.pull = Math.max(0, Math.min(9, this.pull + (over > 0 ? Math.min(9, over * 30) : over < -.08 ? -1.2 : 0) * dt)); this.r.clear(); this.fx.render(this.scene, this.cam);
   }
-  screen(x: number, y: number, z: number) { const v = this.v.set(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
+  screen(x: number, y: number, z: number) { const v = this.v.set(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h }; }
 }
