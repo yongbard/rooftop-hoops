@@ -1,0 +1,10 @@
+// 여섯 선수의 자세를 가까이서 본다. node src/tools/close.mjs {주소} {출력.png}
+import puppeteer from 'puppeteer-core';
+const [url, out] = process.argv.slice(2), br = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu'] });
+const p = await br.newPage(); p.on('pageerror', e => console.log('오류', e.message)); await p.setViewport({ width: 1500, height: 520 }); await p.goto(url + '?debug'); await p.waitForFunction(() => window.hoops?.view.dolls.length === 6); await p.addStyleTag({ content: '#menu{display:none!important}' });
+const shots = []; for (const [k, t, ball] of [['none', 0, -1], ['none', 0, 1], ['shot', .2, 1], ['shot', .6, 1], ['cross', .15, 1], ['drive', .2, 1], ['block', .35, 0], ['hold', 0, 0], ['fall', .6, 0], ['run', 0, 1]]) {
+  await p.evaluate((k, t, ball) => { const h = window.hoops, s = h.sim, v = h.view; h.paused = true; s.phase = 'live';
+    s.p.forEach((q, i) => { Object.assign(q, { x: -4 + i * 1.6, z: 8, y: k === 'shot' && t > .3 || k === 'block' ? .4 : 0, vx: 0, vz: k === 'drive' || k === 'run' ? -5 : 0, face: k === 'drive' || k === 'run' || k === 'shot' ? 2.5 : .3, hold: k === 'hold' }); q.act = { k: k === 'hold' || k === 'run' ? 'none' : k, t, dur: k === 'shot' ? .92 : k === 'fall' ? 1.5 : .4, dx: 1, dz: 0, held: true, close: false, hook: false, end: .62, switched: false, hit: false }; });
+    for (let n = 0; n < 50; n++) { s.p.forEach((q, i) => { v.dolls[i].update(q, ball > 0, 1 / 60, s); }); } s.ball.mode = 'loose'; v.ball.position.copy(v.dolls[0].ballAt); const c = v.cam; c.position.set(0, 1.7, 15); c.fov = 20; c.lookAt(0, 1.05, 8); c.updateProjectionMatrix(); v.fx.render(v.scene, c); }, k, t, ball);
+  shots.push(await p.screenshot({ encoding: 'base64' })); }
+await p.setViewport({ width: 1800, height: 5 * 312 }); await p.setContent('<body style="margin:0;display:grid;grid-template-columns:900px 900px">' + shots.map(s => `<img width=900 src="data:image/png;base64,${s}">`).join('')); await p.screenshot({ path: out }); await br.close();

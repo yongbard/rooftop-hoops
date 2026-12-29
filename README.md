@@ -7,16 +7,16 @@
 혼자 하는 폰·PC 웹 3대3 농구 게임. 심리전, 앵클 브레이커, 블록, 협력 수비가 핵심. 인물·이름·그림·기술은 모두 새로 만든다.
 
 ## 현재 상태
-1단계 손맛 판 (2026-12-29): 단순한 인형 6명으로 3대3 경기. 슛 페이크, 블록, 앵클 브레이커, 버티기, 스틸, 동료의 두 번째 블록, 선수마다 기술 하나.
+둘째 판 (2026-12-29): 사람 몸과 실제 농구 슛 동작을 넣은 6명으로 3대3 경기. 슛 페이크, 블록, 앵클 브레이커, 버티기, 스틸, 동료의 두 번째 블록, 선수마다 기술 하나.
 - 배포: https://yongbard.github.io/rooftop-hoops/ (레포 yongbard/rooftop-hoops, main push → Actions 가 시험·빌드·배포)
-- 아직 없음: 궁극기, 재능, 나머지 선수 6명, 완성된 선수 그림과 농구 동작
+- 아직 없음: 궁극기, 재능, 나머지 선수 6명
 - 남음: 실제 폰에서 조작과 프레임 확인, 해 본 느낌으로 타이밍 조정
 
 ## 데이터
 없음
 
 ## 모델(출처)
-받아 쓴 에셋 없음. 선수·코트·동작·소리 모두 코드로 만든다. 도구: Three.js 0.188
+몸과 기본 동작은 Quaternius(CC0), 점프슛은 카네기멜런 모션 캡처. 농구복·장식·코트·소리는 새로 만듦. 자세한 출처는 docs/credits.md. 도구: Three.js 0.188, Blender 5.3.1
 
 ## 폴더 구조
 ```
@@ -32,15 +32,17 @@ rooftop_hoops_261229/
 │   ├── core/ai.ts                동료와 상대의 판단
 │   ├── core/sim.test.ts          규칙 시험
 │   ├── core/balance.test.ts      AI 끼리 경기로 승률·블록 수 확인
-│   ├── game/                     view(코트·카메라), doll(인형·동작), controls(터치·키보드), sound
-│   └── tools/play.mjs            브라우저 자동 확인
-├── data/shots/                   확인 그림 (git 에 안 넣음)
+│   ├── game/                     view(코트·카메라), doll(선수 몸·동작·손과 공 맞추기), controls(터치·키보드), sound
+│   ├── public/                   male.glb, female.glb, clips.json (동작 묶음)
+│   └── tools/                    body.sh·body.py(몸에 농구복), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진)
+├── data/                         git 에 안 넣음: mocap(받은 모션), gen(만든 몸), shots(확인 그림)
 └── conversations/                대화 기록 (git 에 안 넣음)
 ```
 
 ## 실행
 게임: npm run dev (http://localhost:5177), 시험: npm test, 형 검사: npm run typecheck, 빌드: npm run build
 브라우저 확인: npx vite preview --port 4177 을 켠 뒤 node src/tools/play.mjs
+에셋 다시 만들기: bash src/tools/body.sh → data/gen 의 Male.glb, Female.glb 를 src/public 에 male.glb, female.glb 로 복사 → node src/tools/clips.mjs (party_rpg_261116/data/quaternius 필요)
 밸런스 많이 돌리기 (Git Bash): GAMES=100 FROM=0 npx vitest run core/balance.test.ts --silent=false
 
 ## 경로

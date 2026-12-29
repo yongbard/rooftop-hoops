@@ -85,9 +85,10 @@ export class Ai {
     this.go(p, inp, m.spot.x, m.spot.z);
   }
   chase(p: Player, inp: Input) {
-    const s = this.s, b = s.ball, m = this.mind[p.i]; m.plan = 'none'; const shot = b.mode === 'shot';
-    const tx = shot ? HOOP.x + (p.x > 0 ? .9 : -.9) : b.x + b.vx * .35, tz = shot ? HOOP.z + 1.4 : b.z + b.vz * .35, order = s.p.filter(q => q.team === p.team).sort((q, w) => dist(q, { x: tx, z: tz }) - dist(w, { x: tx, z: tz })).indexOf(p);
+    const s = this.s, b = s.ball, m = this.mind[p.i]; m.plan = 'none'; const shot = b.mode === 'shot', drop = b.vy * b.vy + 19.6 * (b.y - 2.3), land = drop > 0 && b.y > 2 ? (b.vy + Math.sqrt(drop)) / 9.8 : .3; // 손이 닿는 높이로 내려올 때까지의 시간
+    const tx = shot ? HOOP.x + (p.x > 0 ? .9 : -.9) : b.x + b.vx * land, tz = shot ? HOOP.z + 1.4 : b.z + b.vz * land, order = s.p.filter(q => q.team === p.team).sort((q, w) => dist(q, { x: tx, z: tz }) - dist(w, { x: tx, z: tz })).indexOf(p);
     if (order === 2 && (shot || dist(p, b) > 2.5)) { this.go(p, inp, clamp(p.x, -4, 4), 6.5); return; }
+    if (order === 1 && dist(p, b) > 1.3) { const f = s.foes(p).sort((q, w) => dist(q, { x: tx, z: tz }) - dist(w, { x: tx, z: tz }))[1], d = dist(f, { x: tx, z: tz }) || 1; this.go(p, inp, f.x + (tx - f.x) / d * .95, f.z + (tz - f.z) / d * .95, .2); inp.hold = dist(p, f) < 1.1; return; } // 두 번째는 상대를 등지고 자리를 막는다
     this.go(p, inp, clamp(tx, -W, W), clamp(tz, .6, L), .2);
     if (!shot && b.y > 2.1 && b.y < 3.1 && b.vy < 1 && dist(p, b) < 1.1 && this.rand() < .2) inp.block = true;
   }

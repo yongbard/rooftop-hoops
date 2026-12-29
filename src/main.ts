@@ -4,13 +4,14 @@ import { DT, Sim, type Ev } from './core/sim.ts';
 import { Ai } from './core/ai.ts';
 import { View } from './game/view.ts';
 import { Controls, type Mode } from './game/controls.ts';
+import { loadDolls } from './game/doll.ts';
 import { mute, sfx, wake } from './game/sound.ts';
 
 const $ = <E extends HTMLElement = HTMLElement>(q: string) => document.querySelector<E>(q)!, KEY = 'rooftop-hoops';
 let save = { char: 0, win: 0, lose: 0, seen: false, mute: false }; try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { /* 저장을 못 읽으면 처음부터 */ } if (!CHARS[save.char]) save.char = 0;
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* 사생활 보호 창 */ } };
 const btns = [...document.querySelectorAll<HTMLButtonElement>('#btns button')], view = new View($<HTMLCanvasElement>('#view')), ctl = new Controls($('#pad'), $('#knob'), btns);
-let sim: Sim, ai: Ai, me = -1, paused = false, playing = false, slow = 0, acc = 0, time = 0, noteT = 0, label = '', got = { pts: 0, block: 0, second: 0, ankle: 0, steal: 0 }; mute(save.mute);
+let sim: Sim, ai: Ai, me = -1, paused = false, playing = false, slow = 0, acc = 0, noteT = 0, label = '', got = { pts: 0, block: 0, second: 0, ankle: 0, steal: 0 }; mute(save.mute);
 
 const shuffle = <V>(a: V[]) => a.map(v => [Math.random(), v] as const).sort((x, y) => x[0] - y[0]).map(v => v[1]);
 function start(human: boolean) {
@@ -19,7 +20,7 @@ function start(human: boolean) {
   const big = (i: number) => CHARS[i].height > 1.9, k = rest.findIndex(i => big(i) !== (mine.height > 1.9)), first = rest.splice(k, 1)[0], second = rest.pop()!, seed = Math.random() * 1e9 | 0;
   const order = (l: number[]) => l.sort((a, b) => CHARS[a].height - CHARS[b].height), team = order([save.char, first, second]);
   me = human ? team.indexOf(save.char) : -1; sim = new Sim([team, order(rest)], seed); ai = new Ai(sim, seed + 1, me); view.players(sim, me); slow = acc = 0; got = { pts: 0, block: 0, second: 0, ankle: 0, steal: 0 }; ctl.clear();
-  if (import.meta.env.DEV || location.search.includes('debug')) Object.assign(window, { hoops: { get sim() { return sim; }, get me() { return me; }, get ai() { return ai; } } });
+  if (import.meta.env.DEV || location.search.includes('debug')) Object.assign(window, { hoops: { get sim() { return sim; }, get me() { return me; }, get ai() { return ai; }, view, step: tick, set paused(v: boolean) { paused = v; } } });
 }
 function play() { start(true); playing = ctl.active = true; paused = false; $('#menu').hidden = true; $('#game').hidden = false; note('노란 고리가 나'); wake(); }
 function menu() { playing = ctl.active = false; $('#menu').hidden = false; $('#game').hidden = true; cards(); start(false); }
@@ -37,7 +38,7 @@ function pop(i: number, s: string, cls = '') { const p = sim.p[i], q = view.scre
 function hear(e: Ev) {
   if (!playing) return;
   switch (e.k) {
-    case 'release': pop(e.by, (e.contest === 'open' ? '노마크' : e.contest === 'hand' ? '방해받음' : '바짝 막힘') + (e.by === me && !sim.p[me].act.close ? { good: ' · 완벽', ok: '', bad: ' · 타이밍 어긋남' }[e.q] : ''), e.contest === 'open' ? '' : 'bad'); break;
+    case 'release': pop(e.by, (e.contest === 'open' ? '노마크' : e.contest === 'hand' ? '방해받음' : '바짝 막힘') + (e.by === me && !sim.p[me].act.close ? { good: ' · 타이밍 완벽', ok: '', bad: ' · 타이밍 어긋남' }[e.q] : ''), e.contest === 'open' ? '' : 'bad'); break;
     case 'score': sfx.swish(); view.swish(); pop(e.by, `+${e.pts}`, 'big'); if (e.by === me) got.pts += e.pts; break;
     case 'miss': sfx.rim(); break;
     case 'block': sfx.block(); view.bump(e.second ? 1 : .6); pop(e.by, e.second ? '협력 블록!' : e.caught ? '잡았다!' : '블록!', 'big'); if (e.second) slow = .45; if (e.by === me) got.block++; if (e.second && sim.p[e.by].team === sim.p[me].team) got.second++; break;
@@ -68,8 +69,8 @@ function hud(dt: number) {
 }
 let last = performance.now();
 function frame(now: number) {
-  requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000); last = now; if (paused) return; slow = Math.max(0, slow - real); const dt = real * (slow > 0 ? .3 : 1); acc += dt; time += dt;
-  while (acc >= DT) { acc -= DT; tick(); } if (!playing && sim.phase === 'over') start(false); view.draw(sim, Math.max(0, me), dt, time); if (playing) hud(real);
+  requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000); last = now; if (paused) return; slow = Math.max(0, slow - real); const dt = real * (slow > 0 ? .3 : 1); acc += dt;
+  while (acc >= DT) { acc -= DT; tick(); } if (!playing && sim.phase === 'over') start(false); view.draw(sim, Math.max(0, me), dt); if (playing) hud(real);
 }
 $('#go').onclick = () => save.seen ? play() : how(play); $('#howto').onclick = () => how(() => {}); $('#pause').onclick = pause; document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-menu(); requestAnimationFrame(frame);
+cards(); void loadDolls().then(() => { $<HTMLButtonElement>('#go').disabled = false; $('#go').textContent = '경기 시작'; menu(); last = performance.now(); requestAnimationFrame(frame); }, () => { $('#go').textContent = '불러오지 못했습니다'; });
