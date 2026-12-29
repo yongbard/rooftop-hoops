@@ -33,7 +33,7 @@ function sound(k = save.snd) { save.snd = k % 3; mute(save.snd === 2); setMusic(
 function learn() { foe = -1; start(true); const s = sim, i = me; [s.p[0], s.p[i]] = [s.p[i], s.p[0]]; s.p.forEach((p, k) => { p.i = k; }); me = 0; view.players(sim, 0); lesson = new Lesson(sim); playing = ctl.active = true; paused = false; $('#menu').hidden = true; $('#game').hidden = false; ctl.clear(); teach(); wake(); }
 const teach = () => { if (lesson && !lesson.over) { $('#note').textContent = `${lesson.i + 1}/${STEPS.length} ${lesson.step.say}`; noteT = 1e9; } };
 function learnTick() {
-  const l = lesson!, was = l.i, r = l.tick(ctl.read(mode())); for (const e of sim.events) if (e.k !== 'start' && e.k !== 'mustclear') hear(e);
+  const l = lesson!, was = l.i, r = l.tick(ctl.read(mode())); for (const e of sim.events) view.event(e, sim); for (const e of sim.events) if (e.k !== 'start' && e.k !== 'mustclear') hear(e);
   if (r === 'good') { pop(me, '좋아요!', 'big'); sfx.chain(); } else if (r === 'again') { ctl.clear(); pop(me, l.i === 5 ? '속았습니다. 발을 보세요' : '다시 한번', 'bad'); }
   if (l.over) { save.seen = true; store(); lesson = null; playing = ctl.active = false; panel('배우기 끝', '<p>이제 도장 첫 상대와 붙을 만합니다. 막히면 언제든 다시 배울 수 있습니다.</p>', ['도장 깨기', () => { menu(); ladder(); }], ['선수 고르기', menu]); } else if (l.i !== was || r) { if (l.i !== was) ctl.clear(); teach(); }
 }
@@ -72,18 +72,20 @@ function talents() {
 }
 const note = (s: string) => { $('#note').textContent = s; noteT = 1.8; };
 function pop(i: number, s: string, cls = '') { const p = sim.p[i], q = view.screen(p.x, 2.5 + p.y, p.z), e = document.createElement('span'); e.textContent = s; e.className = cls; e.style.left = Math.max(80, Math.min(innerWidth - 80, q.x)) + 'px'; e.style.top = Math.max(110, q.y) + 'px'; $('#pops').append(e); setTimeout(() => e.remove(), 1100); }
+/** 궁극기 이름이 화면을 가로지르는 띠 */
+function cut(i: number) { const c = sim.p[i].c, e = document.createElement('div'); e.className = 'cut'; e.style.setProperty('--c', '#' + c.color.toString(16).padStart(6, '0')); e.innerHTML = `<b>${c.ult}</b><small>${c.name}</small>`; document.querySelectorAll('.cut').forEach(v => v.remove()); $('#game').append(e); setTimeout(() => e.remove(), 1200); }
 function hear(e: Ev) {
   if (!playing) return;
   switch (e.k) {
     case 'release': pop(e.by, (e.contest === 'open' ? '노마크' : e.eased ? '막아도 쏜다' : e.contest === 'hand' ? '방해받음' : '바짝 막힘') + (e.by === me && !sim.p[me].act.close ? { good: ' · 타이밍 완벽', ok: '', bad: ' · 타이밍 어긋남' }[e.q] : ''), e.contest === 'open' ? '' : 'bad'); break;
-    case 'score': sfx.swish(); view.swish(); view.burst(0, 2.7, 1.6, [0xffe45c, sim.p[e.by].c.color, 0xfff6e6], e.pts === 3 ? 30 : 16); for (const q of sim.p) if (q.team === sim.p[e.by].team) view.dolls[q.i].cheer = q.i === e.by ? 1.4 : .7; pop(e.by, `+${e.pts}`, 'big'); if (e.by === me) got.pts += e.pts; break;
+    case 'score': sfx.swish(); for (const q of sim.p) if (q.team === sim.p[e.by].team) view.dolls[q.i].cheer = q.i === e.by ? 1.4 : .7; pop(e.by, `+${e.pts}`, 'big'); if (e.by === me) got.pts += e.pts; break;
     case 'miss': sfx.rim(); break;
-    case 'block': sfx.block(); view.burst(sim.p[e.on].x, 2.7, sim.p[e.on].z, [0xfff6e6, 0xffe45c], 10, 1); view.bump(e.second ? 1 : .6); pop(e.by, e.second ? '협력 블록!' : e.caught ? '잡았다!' : '블록!', 'big'); if (e.second) slow = .45; if (e.by === me) got.block++; if (e.second && sim.p[e.by].team === sim.p[me].team) got.second++; break;
-    case 'ankle': sfx.ankle(); if (e.fall) view.burst(sim.p[e.on].x, .1, sim.p[e.on].z, [0xe9c9a8, 0xfff6e6], 12, 1.4); pop(e.on, e.fall ? '앵클 브레이커!' : '휘청!', e.fall ? 'big' : ''); if (e.fall) { slow = .45; view.bump(.5); } if (e.by === me) got.ankle++; break;
+    case 'block': sfx.block(); pop(e.by, e.second ? '협력 블록!' : e.caught ? '잡았다!' : '블록!', 'big'); if (e.second) slow = .45; if (e.by === me) got.block++; if (e.second && sim.p[e.by].team === sim.p[me].team) got.second++; break;
+    case 'ankle': sfx.ankle(); pop(e.on, e.fall ? '앵클 브레이커!' : '휘청!', e.fall ? 'big' : ''); if (e.fall) slow = .45; if (e.by === me) got.ankle++; break;
     case 'steal': if (e.ok) { sfx.steal(); pop(e.by, '스틸!', 'big'); if (e.by === me) got.steal++; } break;
     case 'intercept': sfx.steal(); pop(e.by, '가로채기!', 'big'); if (e.by === me) got.steal++; break;
     case 'drive': case 'cross': case 'fake': case 'jump': sfx.shoe(); break;
-    case 'ult': sfx.ult(); pop(e.by, sim.p[e.by].c.ult, 'big'); view.bump(.5); slow = .3; break; case 'screen': sfx.shoe(); break; case 'trick': pop(e.by, sim.p[e.by].c.skillName); break;
+    case 'ult': sfx.ult(); pop(e.by, sim.p[e.by].c.ult, 'big'); cut(e.by); slow = .3; break; case 'screen': sfx.shoe(); break; case 'trick': pop(e.by, sim.p[e.by].c.skillName); break;
     case 'switch': pop(e.by, '손 바꾸기'); break; case 'chain': if (e.by === me) { sfx.chain(); pop(e.by, `이음 ${sim.p[me].chain}`); } break; case 'flub': if (e.by === me) pop(e.by, '박자를 놓쳤다', 'bad'); break;
     case 'move': if (e.by !== me && e.slot !== 'two') break; sfx.shoe(); pop(e.by, MOVES[sim.p[e.by].c.id][e.slot].name); break; case 'pass': sfx.pass(); break; case 'bounce': sfx.bounce(); break; case 'help': if (e.by === me) pop(me, '도와줘!'); break;
     case 'violation': sfx.horn(); note('14초를 넘겼습니다'); break; case 'mustclear': note('먼저 3점선 밖으로'); break;
@@ -95,7 +97,7 @@ function over() {
   const t = sim.p[me].team, win = sim.score[t] > sim.score[1 - t]; if (win) save.win++; else save.lose++; const more = earn(save, CHARS[save.char].id, foe >= 0 ? win ? 3 : 1 : win ? 1 : 0), first = win && foe >= 0 && foe === save.step; if (first) { save.step++; pick = save.step; } store(); ctl.clear();
   setTimeout(() => panel(win ? '이겼습니다' : '졌습니다', `<p>${sim.score[0]} 대 ${sim.score[1]}${more ? `. 재능 점수 +${more}` : ''}${first ? save.step === LADDER.length ? '. 도장을 모두 깼습니다!' : `. 다음 상대는 「${LADDER[save.step].name}」` : ''}</p><dl>${([['득점', got.pts], ['블록', got.block], ['팀 협력 블록', got.second], ['흔들기', got.ankle], ['스틸', got.steal]] as const).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`, first && save.step < LADDER.length ? ['다음 상대', () => { menu(); ladder(); }] : ['한 판 더', play], ['선수 고르기', menu]), 900);
 }
-function tick() { if (lesson) return learnTick(); ai.observe(); const inp = sim.p.map(p => p.i === me ? ctl.read(mode()) : ai.input(p.i)); sim.step(inp); for (const e of sim.events) hear(e); }
+function tick() { if (lesson) return learnTick(); ai.observe(); const inp = sim.p.map(p => p.i === me ? ctl.read(mode()) : ai.input(p.i)); sim.step(inp); for (const e of sim.events) { view.event(e, sim); hear(e); } }
 const mode = (): Mode => sim.carrier?.i === me ? 'ball' : (sim.carrier || sim.ball.mode === 'pass') && sim.off === sim.p[me].team ? 'off' : 'def';
 let dribT = 0;
 function hud(dt: number) {
@@ -107,7 +109,8 @@ function hud(dt: number) {
 }
 let last = performance.now();
 function frame(now: number) {
-  requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000); last = now; beat(playing && !paused && !document.hidden); if (paused) return; if (real < .1) view.pace(real); slow = Math.max(0, slow - real); const dt = real * (slow > 0 ? .3 : 1); acc += dt;
+  requestAnimationFrame(frame); const real = Math.max(0, Math.min(.1, (now - last) / 1000)); // 첫 화면의 시각은 last 보다 앞설 수 있다. 음수면 공 좌표가 깨진다
+  last = now; beat(playing && !paused && !document.hidden); if (paused) return; if (real < .1) view.pace(real); slow = Math.max(0, slow - real); const dt = real * (slow > 0 ? .3 : 1); acc += dt;
   while (acc >= DT) { acc -= DT; tick(); } if (!playing && sim.phase === 'over') start(false); view.draw(sim, Math.max(0, me), dt); if (playing) hud(real);
 }
 $('#go').onclick = () => save.seen ? ladder() : how(ladder); $('#free').onclick = () => { foe = -1; if (save.seen) play(); else how(play); }; $('#grow').onclick = talents; $('#info2').onclick = () => who(); $('#learn').onclick = learn; $('#snd').onclick = () => { sound(save.snd + 1); store(); wake(); }; $('#pause').onclick = pause; document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });

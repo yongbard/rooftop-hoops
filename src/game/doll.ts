@@ -3,10 +3,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Char } from '../core/chars.ts';
 import { SHEET } from '../core/sheet.ts';
+import { flame } from './sparks.ts';
 import { HOOP, clamp, dist, type Player, type Sim } from '../core/sim.ts';
 
-const ramp = new T.DataTexture(new Uint8Array([135, 135, 255, 255]), 4, 1, T.RedFormat); ramp.minFilter = ramp.magFilter = T.NearestFilter; ramp.needsUpdate = true;
-export const toon = (color: number, outline = true) => { const m = new T.MeshToonMaterial({ color, gradientMap: ramp }); m.userData.outlineParameters = { visible: outline, thickness: .0035 }; return m; };
+/** 가장자리에 걸리는 뒤쪽 노을빛 */
+export const rim = { value: new T.Color(1, .5, .3) };
+const edge: T.Material['onBeforeCompile'] = s => { s.uniforms.rimC = rim; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rimC;').replace('#include <opaque_fragment>', 'float rm = pow(1. - saturate(dot(normalize(vViewPosition), normal)), 2.6); outgoingLight += rimC * smoothstep(.22, .5, rm) * (.35 + .65 * saturate(normal.y + .35)) * (.25 + diffuseColor.rgb);\n#include <opaque_fragment>'); };
+const ramp = new T.DataTexture(new Uint8Array([112, 150, 228, 255]), 4, 1, T.RedFormat); ramp.minFilter = ramp.magFilter = T.NearestFilter; ramp.needsUpdate = true;
+export const toon = (color: number, outline = true) => { const m = new T.MeshToonMaterial({ color, gradientMap: ramp }); m.onBeforeCompile = edge; m.userData.outlineParameters = { visible: outline, thickness: .0035 }; return m; };
 const mesh = (g: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); return o; };
 
 const LOOPS = ['Idle_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop'] as const, POSES = ['shot', 'Jump_Loop', 'Hit_Knockback', 'LayToIdle', 'Hit_Chest'] as const;
@@ -59,8 +63,8 @@ export class Doll {
     this.mix = new T.AnimationMixer(m); for (const n of [...LOOPS, ...POSES]) { const a = this.act[n] = this.mix.clipAction(clips[n]); a.play(); a.weight = n === 'Idle_Loop' ? 1 : 0; if (POSES.includes(n as never)) a.timeScale = 0; else a.time = Math.random() * a.getClip().duration; }
     this.raw = ['pelvis', 'spine_01', 'spine_03', 'neck_01', 'upperarm_l', 'lowerarm_l', 'upperarm_r', 'lowerarm_r'].map(n => [this.bone[n], this.bone[n].quaternion.clone()]);
     const flat = (color: number, opacity: number) => { const f = new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }); f.userData.outlineParameters = { visible: false }; return f; };
-    const am = flat(c.color, .85), ag = new T.ConeGeometry(.055, .42, 4); for (let i = 0; i < 9; i++) { const t = i / 9 * Math.PI * 2, f = mesh(ag, am, Math.sin(t) * .52, .2, Math.cos(t) * .52); f.scale.y = i % 2 ? .6 : 1; f.rotation.order = 'YXZ'; f.rotation.set(.35, t, 0); this.aura.add(f); } this.aura.visible = false; this.root.add(this.aura);
-    this.shadow = mesh(new T.CircleGeometry(.34, 20), flat(0x2b1430, .22)); this.ring = new T.Mesh(new T.RingGeometry(.44, .52, 36), flat(team ? 0xff7a45 : 0x54e0cf, .4)); this.shadow.rotation.x = this.ring.rotation.x = -Math.PI / 2;
+    const am = flat(c.color, .85), ag = new T.ConeGeometry(.055, .42, 4); for (let i = 0; i < 9; i++) { const t = i / 9 * Math.PI * 2, f = mesh(ag, am, Math.sin(t) * .52, .2, Math.cos(t) * .52); f.scale.y = i % 2 ? .6 : 1; f.rotation.order = 'YXZ'; f.rotation.set(.35, t, 0); this.aura.add(f); } this.aura.add(flame(c.color)); this.aura.visible = false; this.root.add(this.aura);
+    this.shadow = mesh(new T.CircleGeometry(.34, 20), flat(0x2b1430, .22)); this.ring = new T.Mesh(new T.RingGeometry(.44, .52, 36), flat(team ? 0xff7a45 : 0x54e0cf, .4)); this.shadow.rotation.x = this.ring.rotation.x = -Math.PI / 2; this.shadow.layers.set(1); this.ring.layers.set(1);
   }
   private ik(a: Arm, target: T.Vector3 | null, dt: number, fast = 16) {
     if (target) { if (a.w < .05) a.t.copy(target); else a.t.lerp(target, 1 - Math.exp(-dt * 38)); } a.w += ((target ? 1 : 0) - a.w) * (1 - Math.exp(-dt * fast)); if (a.w < .02) return;
