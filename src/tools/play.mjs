@@ -7,7 +7,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), errs = [];
 async function one(name, w, h, touch) {
   const c = await br.createBrowserContext(), p = await c.newPage(); p.on('pageerror', e => errs.push(name + ' ' + e)); p.on('console', m => m.type() === 'error' && errs.push(name + ' ' + m.text()));
   await p.setViewport({ width: w, height: h, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 }); await p.goto(url + '?debug'); await p.waitForFunction(() => !document.querySelector('#title').disabled); await p.click('#title'); await wait(300); await p.screenshot({ path: `${out}/${name}-menu.png` });
-  await p.click('#free'); await wait(200); await p.screenshot({ path: `${out}/${name}-how.png` }); await p.click('#pb'); await p.waitForFunction(() => !document.querySelector('#game').hidden, { timeout: 20000 }); await wait(500);
+  await p.click('#free'); await wait(200); await p.screenshot({ path: `${out}/${name}-how.png` }); await p.click('#pb'); await wait(100); await p.click('#start'); await p.waitForFunction(() => !document.querySelector('#game').hidden, { timeout: 20000 }); await wait(500);
   const want = new Set(['block', 'fall', 'shot', 'fake']); let shots = 0, moved = 0; const st = () => p.evaluate(() => { const s = window.hoops.sim, m = window.hoops.me, q = s.p[m]; return { mine: s.carrier?.i === m, clear: s.needClear, x: q.x, z: q.z, act: s.p.map(v => v.act.k), t: s.time, score: s.score, bk: s.ball.mode }; });
   const s0 = await st(), end = Date.now() + 38000;
   if (touch) { const a = await p.touchscreen.touchStart(w > h ? 150 : 90, h * .8); await a.move(w > h ? 150 : 90, h * .8 - 45); await wait(500); const s = await st(); moved = Math.hypot(s.x - s0.x, s.z - s0.z); await a.end(); }

@@ -3,7 +3,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Char } from '../core/chars.ts';
 import { SHEET } from '../core/sheet.ts';
+import { KITS } from '../core/goals.ts';
 import { flame } from './sparks.ts';
+
+/** 우리 팀 유니폼: 윗옷, 바지, 번호 */
+export const kit = { c: KITS[0].c };
+const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 import { HOOP, clamp, dist, type Player, type Sim } from '../core/sim.ts';
 
 /** 가장자리에 걸리는 뒤쪽 노을빛 */
@@ -38,7 +43,7 @@ export class Doll {
   private side = -1; private raw: [T.Object3D, T.Quaternion][] = []; private lastCross = -1; private ph = 0; private lean = 0; private roll = 0; private hipYaw = 0;
   constructor(public c: Char, public team: 0 | 1) {
     const girl = !!c.girl, m = clone(body[girl ? 'f' : 'm']); this.root.add(m); const k = this.k = c.height / (girl ? 1.72 : 1.84), wide = .9 + c.power * .1; m.scale.set(k * wide, k, k * wide);
-    const col: Record<string, number> = { skin: c.skin, jersey: team ? 0x33364f : 0xfdf3dc, shorts: team ? 0xf0683a : 0x1fa79a, shoe: c.color, sock: team ? 0x33364f : 0xffffff, hair: c.hair, eyes: 0x1b1420 };
+    const col: Record<string, number> = { skin: c.skin, jersey: team ? 0x33364f : kit.c[0], shorts: team ? 0xf0683a : kit.c[1], shoe: c.color, sock: team ? 0x33364f : 0xffffff, hair: c.hair, eyes: 0x1b1420 };
     const hair = { seoyoon: ['Hair_SimpleParted'], mujin: ['Hair_Buzzed'], jio: ['Hair_SimpleParted'], ideun: ['Hair_Buzzed'], ihyeon: ['Hair_Buzzed'], geonwoo: ['Hair_Buzzed', 'Hair_Beard'], haram: ['Hair_SimpleParted'], baroun: ['Hair_SimpleParted'], taeo: ['Hair_Buzzed'], doha: ['Hair_Buzzed'], baeksan: ['Hair_Buzzed', 'Hair_Beard'], haeon: ['Hair_Long'] }[c.id] ?? [], mats = this.mats;
     m.traverse(o => { this.bone[o.name] = o; const s = o as T.SkinnedMesh; if (!s.isMesh) return; if (o.name.startsWith('Hair_')) o.visible = hair.includes(o.name); const n = (s.material as T.Material).name; s.material = mats[n] ??= Object.assign(toon(col[n] ?? c.hair, n !== 'eyes'), { side: n === 'shorts' || n === 'jersey' ? T.DoubleSide : T.FrontSide }); s.castShadow = true; s.frustumCulled = false; });
     const head = this.bone.Head, H = new T.Group(); head.add(H); m.updateWorldMatrix(true, true); head.getWorldQuaternion(q1); H.quaternion.copy(q1.invert()); head.scale.setScalar(1.14); // 머리를 조금 크게
@@ -57,7 +62,7 @@ export class Doll {
     const S = SHEET[c.id], at = (n: string) => this.bone[n].getWorldPosition(V()), band = (a: string, b: string, from: number, to: number, r: number) => { const A = at(a), B = at(b), L = A.distanceTo(B), g = new T.Mesh(new T.CylinderGeometry(r * .92 * k, r * k, L * (to - from), 12, 1, true), cm); g.position.copy(A).lerp(B, (from + to) / 2); g.quaternion.setFromUnitVectors(UP, A.clone().sub(B).normalize()); g.castShadow = true; this.root.add(g); g.updateMatrixWorld(true); this.bone[a].attach(g); };
     const has = (g: string, s: string) => S.gear.includes(g + s as never) || S.gear.includes(g + 's' as never); this.root.updateWorldMatrix(true, true);
     for (const [s, e] of [['L', '_l'], ['R', '_r']]) { const thin = girl ? .85 : 1; if (has('sleeve', s)) { band('lowerarm' + e, 'hand' + e, .02, .9, .056 * thin); band('upperarm' + e, 'lowerarm' + e, .6, 1, .066 * thin); } if (has('wrist', '')) band('lowerarm' + e, 'hand' + e, .78, .95, .046 * thin); if (has('elbow', '')) band('lowerarm' + e, 'hand' + e, -.06, .2, .064 * thin); if (has('knee', s)) band('calf' + e, 'foot' + e, -.09, .14, .084 * thin); if (has('sock', '')) band('calf' + e, 'foot' + e, .14, .88, .076 * thin); }
-    const no = document.createElement('canvas'), ng = no.getContext('2d')!; no.width = no.height = 128; ng.font = '900 92px system-ui,sans-serif'; ng.textAlign = 'center'; ng.textBaseline = 'middle'; ng.lineWidth = 12; ng.strokeStyle = team ? '#33364f' : '#fdf3dc'; ng.fillStyle = team ? '#ff9a70' : '#1b7f74'; ng.strokeText(String(S.num), 64, 68); ng.fillText(String(S.num), 64, 68);
+    const no = document.createElement('canvas'), ng = no.getContext('2d')!; no.width = no.height = 128; ng.font = '900 92px system-ui,sans-serif'; ng.textAlign = 'center'; ng.textBaseline = 'middle'; ng.lineWidth = 12; ng.strokeStyle = team ? '#33364f' : css(kit.c[0]); ng.fillStyle = team ? '#ff9a70' : css(kit.c[2]); ng.strokeText(String(S.num), 64, 68); ng.fillText(String(S.num), 64, 68);
     const nt = new T.CanvasTexture(no); nt.colorSpace = T.SRGBColorSpace; const nm = new T.MeshBasicMaterial({ map: nt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }); nm.userData.outlineParameters = { visible: false }; const back = mesh(new T.PlaneGeometry(.25 * k, .25 * k), nm); back.position.copy(at('spine_03')); back.position.y += .02 * k; back.position.z -= (girl ? .14 : .19) * k; back.rotation.y = Math.PI; this.root.add(back); back.updateMatrixWorld(true); this.bone.spine_03.attach(back);
     H.traverse(o => o.castShadow = true); for (const s of ['hand_l', 'hand_r']) this.bone[s].scale.setScalar(1.12);
     this.arms = [-1, 1].map(s => { const e = s < 0 ? '_r' : '_l'; return { up: this.bone['upperarm' + e], lo: this.bone['lowerarm' + e], hand: this.bone['hand' + e], s, w: 0, t: V() }; });

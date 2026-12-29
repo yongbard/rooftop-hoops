@@ -1,5 +1,6 @@
 import { CHARS, type Char } from './chars.ts';
 import { MOVES, type Slot } from './moves.ts';
+import type { Rule } from './modes.ts';
 
 export const DT = 1 / 60, HOOP = { x: 0, y: 3.05, z: 1.6 }, ARC = 6.6, W = 7.5, L = 12, RELEASE = .62, SHOT_CLOCK = 14;
 export interface Input { mx: number; mz: number; shoot: boolean; drive: boolean; pass: boolean; skill: boolean; block: boolean; steal: boolean; hold: boolean; help: boolean; ult: boolean; skill2: boolean }
@@ -49,8 +50,8 @@ export function shotChance(c: Char, d: number, contest: Result, q: Quality, far 
 export class Sim {
   p: Player[] = []; score = [0, 0]; time: number; clock = SHOT_CLOCK; off: 0 | 1 = 0; needClear = false; phase: 'live' | 'dead' | 'over' = 'dead'; dead = 1; golden = false;
   events: Ev[] = []; rand: () => number; prev: Input[]; ball: Ball; next: 0 | 1 = 0; warn = 0;
-  constructor(teams: [(number | Char)[], (number | Char)[]], seed = 1, seconds = 180) {
-    this.rand = rng(seed); this.time = seconds;
+  constructor(teams: [(number | Char)[], (number | Char)[]], seed = 1, public seconds = 180, public rule: Partial<Rule> = {}) {
+    this.rand = rng(seed); this.time = seconds; if (rule.lead) this.score = [...rule.lead];
     teams.forEach((t, team) => t.forEach(ci => this.p.push({
       i: this.p.length, team: team as 0 | 1, c: typeof ci === 'number' ? CHARS[ci] : ci, x: 0, z: 0, vx: 0, vz: 0, y: 0, face: 0, act: newAct('none', 0), balance: 100, calm: 1, stamina: 100, heat: 0, chain: 0,
       hesT: 0, quickT: 0, cd: 0, stealCd: 0, hold: false, helpT: 0, missT: 9, beat: false, ult: 0, ultT: 0, pump: 0, pumpT: 0, trickT: 0, sealT: 0, cd2: 0, cdO: 0, cdD: 0, offT: 0, defT: 0,
@@ -64,7 +65,7 @@ export class Sim {
   foes(p: Player) { return this.p.filter(q => q.team !== p.team); }
 
   setup() {
-    this.off = this.next; this.clock = SHOT_CLOCK; this.needClear = false;
+    this.off = this.next; this.clock = this.rule.clock ?? SHOT_CLOCK; this.needClear = false;
     for (const p of this.p) {
       const s = SPOTS[p.i % 3], d = Math.hypot(s.x - HOOP.x, s.z - HOOP.z), k = p.team === this.off ? 1 : (d - 1.8) / d;
       Object.assign(p, { x: HOOP.x + (s.x - HOOP.x) * k, z: HOOP.z + (s.z - HOOP.z) * k, vx: 0, vz: 0, y: 0, act: newAct('none', 0), balance: 100, stamina: 100, heat: 0, chain: 0, helpT: 0, missT: 9, beat: false, hold: false, offT: 0, defT: 0 });
@@ -72,7 +73,7 @@ export class Sim {
     }
     this.give(this.p[this.off * 3]);
   }
-  charge(p: Player, n: number) { if (p.ultT <= 0) p.ult = Math.min(100, p.ult + n * (p.c.charge ?? 1)); }
+  charge(p: Player, n: number) { if (p.ultT <= 0) p.ult = Math.min(100, p.ult + n * (p.c.charge ?? 1) * (this.rule.charge ?? 1)); }
   /** 공 없을 때 기술(off)이나 수비 기술(def)의 효과가 켜져 있는지 */
   using(p: Player, slot: 'off' | 'def', id: string) { return p.c.id === id && (slot === 'off' ? p.offT : p.defT) > 0; }
   /** 더 가진 기술을 지금 쓸 수 있는지 */
@@ -87,7 +88,7 @@ export class Sim {
   on(p: Player, id: string) { return p.ultT > 0 && p.c.id === id; }
   give(p: Player, stole = false) {
     const b = this.ball;
-    if (p.team !== this.off) { this.off = p.team; this.needClear = !(stole && p.c.id === 'taeo'); this.clock = SHOT_CLOCK; }
+    if (p.team !== this.off) { this.off = p.team; this.needClear = !(stole && p.c.id === 'taeo'); this.clock = this.rule.clock ?? SHOT_CLOCK; }
     b.mode = 'held'; b.by = p.i; b.age = 0;
     if (p.act.k === 'shot' || p.act.k === 'fake') p.act = newAct('none', 0);
   }
@@ -101,7 +102,7 @@ export class Sim {
   }
   hurt(d: Player, by: Player, n: number) {
     if (['fall', 'stumble'].includes(d.act.k) || d.y > .05) return;
-    d.balance -= n * (this.using(d, 'def', 'baroun') ? .15 : d.hold ? (d.c.id === 'geonwoo' ? .15 : .3) : 1); d.calm = 0;
+    d.balance -= n * (this.rule.slip ?? 1) * (this.using(d, 'def', 'baroun') ? .15 : d.hold ? (d.c.id === 'geonwoo' ? .15 : .3) : 1); d.calm = 0;
     if (d.balance > 22) return;
     const fall = this.rand() < .45;
     d.act = newAct(fall ? 'fall' : 'stumble', fall ? 1.5 : .8); d.balance = 65; d.missT = 0;
@@ -216,7 +217,7 @@ export class Sim {
     const a = p.act, seen = this.contest(p), contest = a.close && this.foes(p).some(f => this.using(f, 'def', 'geonwoo') && dist(f, p) < 2.2) ? 'tight' : a.hook && seen === 'tight' ? 'hand' : seen, d = dist(p, HOOP), e = Math.abs(a.t - RELEASE);
     const q: Quality = a.tap && !a.close ? 'ok' : a.close || a.switched || e < .07 ? 'good' : e < .16 ? 'ok' : 'bad', b = this.ball;
     a.hit = true; const long = d > ARC, eased = (a.ease || this.on(p, 'jio') && !a.close || this.on(p, 'haeon') && long || (this.on(p, 'doha') || this.on(p, 'baeksan') || p.sealT > 0) && a.close || this.mates(p).some(m => this.on(m, 'haram'))), felt: Result = eased ? contest === 'tight' ? 'hand' : 'open' : contest, luck = (1 + .06 * p.pump) * (a.luck ?? 1); p.pump = 0;
-    Object.assign(b, { mode: 'shot', by: p.i, t: 0, T: .5 + d * .075, sx: p.x, sy: p.c.height + .45 + p.y, sz: p.z, pts: d > ARC ? 3 : 2, made: this.rand() < shotChance(p.c, d, felt, q, this.on(p, 'haeon')) * luck, age: 0 });
+    Object.assign(b, { mode: 'shot', by: p.i, t: 0, T: .5 + d * .075, sx: p.x, sy: p.c.height + .45 + p.y, sz: p.z, pts: d > ARC ? this.rule.far ?? 3 : 2, made: this.rand() < shotChance(p.c, d, felt, q, this.on(p, 'haeon')) * luck, age: 0 });
     this.events.push({ k: 'release', by: p.i, contest, eased, q, three: d > ARC });
     this.tryBlock();
   }
@@ -247,7 +248,7 @@ export class Sim {
     this.fly();
     const c = this.carrier;
     if (c && Math.hypot(c.x - HOOP.x, c.z - HOOP.z) > ARC) this.needClear = false;
-    if (!this.golden) this.time = Math.max(0, this.time - DT);
+    if (!this.golden && !this.rule.target) this.time = Math.max(0, this.time - DT);
     if (this.phase === 'live' && this.ball.mode !== 'shot') {
       this.clock -= DT;
       if (this.clock <= 0 && !(c && c.act.k === 'shot')) { this.events.push({ k: 'violation' }); this.stop(this.off ? 0 : 1); }
@@ -337,8 +338,8 @@ export class Sim {
       if (u < 1) return;
       const ang = Math.PI * (this.rand() * .9 + .05), v = 1.2 + this.rand() * 2.8;
       Object.assign(b, { mode: 'loose', age: 0, vx: b.made ? 0 : Math.cos(ang) * v, vz: b.made ? 0 : Math.sin(ang) * v, vy: b.made ? -2 : 2.5 + this.rand() * 1.8 });
-      if (b.made) { const s = this.p[b.by]; this.score[s.team] += b.pts; this.charge(s, b.pts * 7); for (const m of this.mates(s)) if (m.c.id === 'doha') this.charge(m, 8); if (b.last >= 0 && b.last !== b.by && this.p[b.last].team === s.team) this.charge(this.p[b.last], 9); this.events.push({ k: 'score', by: b.by, pts: b.pts }); if (this.golden || this.time <= 0 && this.score[0] !== this.score[1]) { this.phase = 'over'; this.events.push({ k: 'over' }); } else this.stop(s.team ? 0 : 1); }
-      else { this.clock = SHOT_CLOCK; this.events.push({ k: 'miss' }); }
+      if (b.made) { const s = this.p[b.by]; this.score[s.team] += b.pts; this.charge(s, b.pts * 7); for (const m of this.mates(s)) if (m.c.id === 'doha') this.charge(m, 8); if (b.last >= 0 && b.last !== b.by && this.p[b.last].team === s.team) this.charge(this.p[b.last], 9); this.events.push({ k: 'score', by: b.by, pts: b.pts }); if (this.golden || this.score[s.team] >= (this.rule.target ?? 1e9) || this.time <= 0 && !this.rule.target && this.score[0] !== this.score[1]) { this.phase = 'over'; this.events.push({ k: 'over' }); } else this.stop(s.team ? 0 : 1); }
+      else { this.clock = this.rule.clock ?? SHOT_CLOCK; this.events.push({ k: 'miss' }); }
       return;
     }
     b.vy -= 9.8 * DT; b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;

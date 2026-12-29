@@ -6,8 +6,8 @@ import { toon } from './doll.ts';
 export const NOISE = /* glsl */`float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.), f.x), f.y); } float fbm(vec2 p){ return ns(p) * .5 + ns(p * 2.1 + 7.) * .27 + ns(p * 4.3 + 3.) * .15 + ns(p * 8.7) * .08; }`;
 export const quiet = <M extends T.Material>(m: M) => { m.userData.outlineParameters = { visible: false }; return m; };
 export const shader = (uniforms: Record<string, T.IUniform>, vertexShader: string, body: string, o: T.ShaderMaterialParameters = {}) => quiet(new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader: body + '\n#include <colorspace_fragment>\n}', ...o }));
-/** 모든 장면이 같이 쓰는 값: 흐른 시간, 해가 진 정도(0 노을, 1 밤), 가장자리 빛 */
-export const shared = { time: { value: 0 }, dusk: { value: 0 } };
+/** 모든 장면이 같이 쓰는 값: 흐른 시간, 해가 진 정도(0 노을, 1 밤), 하늘과 도시에 섞는 색, 낮인 정도, 구름이 덮은 정도 */
+export const shared = { time: { value: 0 }, dusk: { value: 0 }, mood: { value: new T.Color(1, 1, 1) }, day: { value: 0 }, cloud: { value: 0 } };
 export const SUN = new T.Vector3(11, 1.2, -46);
 
 /** 안 움직이는 물건을 색마다 하나로 묶는다. keep 은 그대로 둔다 */
@@ -19,13 +19,14 @@ const seeded = (s: number) => () => (s = s * 16807 % 2147483647) / 2147483647;
 
 export function sky() {
   const m = shader({ ...shared, sun: { value: SUN.clone().sub(new T.Vector3(0, 5, 12)).normalize() } }, 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', /* glsl */`
-    varying vec3 d; uniform float time, dusk; uniform vec3 sun; ${NOISE}
+    varying vec3 d; uniform float time, dusk, day, cloud; uniform vec3 sun, mood; ${NOISE}
     void main(){ vec3 n = normalize(d); float y = n.y + .2; vec3 a = mix(vec3(1.1, .5, .2), vec3(.5, .2, .34), dusk), b = mix(vec3(.75, .2, .27), vec3(.17, .1, .3), dusk), c = mix(vec3(.1, .08, .3), vec3(.018, .022, .09), dusk);
       vec3 col = mix(a, b, smoothstep(.0, .16, y)); col = mix(col, c, smoothstep(.1, .42, y));
       float s = max(0., dot(n, sun)); float up = 1. - dusk * .85; col += vec3(1., .42, .14) * (pow(s, 60.) * .8 + pow(s, 9.) * .28) * up; 
-      vec2 q = vec2(atan(n.x, -n.z) * 3.2, y * 11.); float cl = smoothstep(.46, .78, fbm(q * vec2(1., 1.5) + vec2(time * .012, 0.))); vec3 lit = mix(vec3(1.5, .62, .4), vec3(.3, .2, .44), dusk) * (.65 + pow(s, 5.) * 1.1 * up); col = mix(col, lit, cl * .75 * smoothstep(.02, .12, y));
+      vec2 q = vec2(atan(n.x, -n.z) * 3.2, y * 11.); float cl = smoothstep(.46 - cloud * .3, .78 - cloud * .3, fbm(q * vec2(1., 1.5) + vec2(time * .012, 0.))); vec3 lit = mix(vec3(1.5, .62, .4), vec3(.3, .2, .44), dusk) * (.65 + pow(s, 5.) * 1.1 * up); col = mix(col, lit, cl * .75 * smoothstep(.02, .12, y));
       col += vec3(3.4, 2.1, 1.) * smoothstep(.9990, .9994, s) * up * (1. - cl * .5);
       vec2 g = floor(vec2(atan(n.x, -n.z), n.y) * 95.); float st = h1(g); col += vec3(1.6, 1.7, 2.) * step(.985, st) * smoothstep(.12, .4, y + dusk * .12) * (.25 + dusk) * (.6 + .4 * sin(time * 2. + st * 900.)) * (1. - cl) * smoothstep(.45, .1, length(fract(vec2(atan(n.x, -n.z), n.y) * 95.) - .5));
+      vec3 noon = mix(vec3(.95, .82, .72), vec3(.13, .38, .72), smoothstep(-.05, .5, y)); noon = mix(noon, vec3(1.), cl * .7 * smoothstep(.02, .15, y)) + vec3(1., .8, .5) * pow(s, 24.) * .5; col = mix(col * mood, noon, day);
       gl_FragColor = vec4(col, 1.);`, { side: T.BackSide, depthWrite: false });
   const o = new T.Mesh(new T.SphereGeometry(100, 32, 20), m); o.renderOrder = -10; o.frustumCulled = false; return o;
 }
@@ -33,12 +34,12 @@ export function sky() {
 export function city() {
   const g = new T.Group(), r = seeded(11), N = 74, box = new T.BoxGeometry(1, 1, 1), m = shader(shared, /* glsl */`
     varying vec3 p, s, nn, w; varying float id, dep; void main(){ p = position + .5; s = vec3(length(instanceMatrix[0]), length(instanceMatrix[1]), length(instanceMatrix[2])); nn = normal; id = float(gl_InstanceID); vec4 q = modelMatrix * instanceMatrix * vec4(position, 1.); w = q.xyz; q = viewMatrix * q; dep = -q.z; gl_Position = projectionMatrix * q; }`, /* glsl */`
-    varying vec3 p, s, nn, w; varying float id, dep; uniform float time, dusk; ${NOISE}
+    varying vec3 p, s, nn, w; varying float id, dep; uniform float time, dusk, day; uniform vec3 mood; ${NOISE}
     void main(){ vec3 base = mix(vec3(.3, .13, .27), vec3(.42, .17, .22), h1(vec2(id, 3.))); base = mix(base, vec3(.055, .045, .13), dusk * .82); float side = abs(nn.x);
       vec3 col = base * (nn.y > .5 ? 1.5 : side > .5 ? (nn.x > 0. ? 1.25 : .62) : .86); 
       if (nn.y < .5) { vec2 c = (side > .5 ? p.zy * s.zy : p.xy * s.xy) * vec2(1.35, 1.1), i = floor(c), f = fract(c); float k = h1(i + id * 7.3), on = step(1. - mix(.24, .62, dusk), k), wx = step(.22, f.x) * step(f.x, .8) * step(.24, f.y) * step(f.y, .78); vec3 lamp = mix(vec3(1.5, .82, .34), vec3(.75, 1.05, 1.35), step(.8, h1(i + id))) * (k > .985 ? .7 + .3 * sin(time * 9. + id) : 1.);
         col = mix(col, on > .5 ? lamp * (.42 + dusk * .3) * (.65 + .5 * f.y) : col * .55 + vec3(.1, .05, .06) * (1. - dusk), wx); col *= .75 + .25 * step(.04, f.y); }
-      float hz = smoothstep(20., 62., dep) * .62 + (1. - smoothstep(-9., 1., w.y)) * .42; col = mix(col, mix(vec3(.95, .36, .24), vec3(.2, .11, .27), dusk), clamp(hz, 0., .86)); gl_FragColor = vec4(col, 1.);`);
+      float hz = smoothstep(20., 62., dep) * .62 + (1. - smoothstep(-9., 1., w.y)) * .42; col = mix(col, mix(vec3(.95, .36, .24), vec3(.2, .11, .27), dusk), clamp(hz, 0., .86)) * mood; vec3 wall = mix(vec3(.62, .5, .46), vec3(.5, .58, .68), h1(vec2(id, 5.))) * (nn.y > .5 ? 1.15 : side > .5 ? (nn.x > 0. ? 1.1 : .72) : .88); if (nn.y < .5) { vec2 c = (side > .5 ? p.zy * s.zy : p.xy * s.xy) * vec2(1.35, 1.1), f = fract(c); wall = mix(wall, vec3(.24, .36, .5), step(.22, f.x) * step(f.x, .8) * step(.24, f.y) * step(f.y, .78) * .8); } col = mix(col, mix(wall, vec3(.8, .78, .78), clamp(hz, 0., .8)), day); gl_FragColor = vec4(col, 1.);`);
   const b = new T.InstancedMesh(box, m, N), M = new T.Matrix4(), tips: T.Vector3[] = [];
   for (let i = 0; i < N; i++) { const row = i < 20 ? 0 : i < 46 ? 1 : 2, n = [20, 26, 28][row], j = i - [0, 20, 46][row], z = [-13, -26, -44][row] - r() * 7, w = [3.2, 3.6, 5][row] + r() * 2.6, x = (j - (n - 1) / 2) * [4.4, 4.6, 6][row] + r() * 1.6; let top = [-4.2 + r() * 4.6, -3 + r() * 6.6, -1 + r() * 7][row]; const sx = (x - 0) / (z - 12) * (SUN.z - 12); if (Math.abs(sx - SUN.x) < 5.5) top = Math.min(top, -3.6); // 해가 보이는 자리는 비워 둔다
     M.makeScale(w, top + 24, 4); M.setPosition(x, (top - 24) / 2, z); b.setMatrixAt(i, M); if (r() < .3) tips.push(new T.Vector3(x, top + 1.3, z)); }
@@ -86,4 +87,13 @@ export function props() {
   const line = add(new T.CylinderGeometry(.012, .012, 5, 4), 0x2a1c3c, 9.2, 2.1, 4.2); line.rotation.x = Math.PI / 2; for (const z of [1.7, 6.7]) add(new T.CylinderGeometry(.04, .04, 2.2, 6), 0x3b3550, 9.2, 1.1, z);
   [0xf6efe0, 0xff8a6b, 0x6fc7c0, 0xf2c14e, 0x8d7bd8].forEach((c, i) => { const m = shader({ ...shared, c: { value: new T.Color(c) }, k: { value: i * 1.9 } }, 'uniform float time, k; varying float l; void main(){ vec3 p = position; float a = (.5 - uv.y); float w = sin(time * 2.4 + k + uv.y * 4. + uv.x * 2.) ; p.z += w * .16 * (a + .5); l = .84 + .16 * cos(time * 2.4 + k + uv.y * 4. + uv.x * 2.); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }', 'uniform vec3 c; uniform float dusk; varying float l; void main(){ gl_FragColor = vec4(c * l * mix(vec3(1.05, .86, .8), vec3(.36, .34, .6), dusk), 1.);', { side: T.DoubleSide }), o = new T.Mesh(new T.PlaneGeometry(.72, .95 + i % 2 * .25, 5, 8), m); o.position.set(9.2, 1.58 - i % 2 * .1, 2.3 + i * .95); o.rotation.y = -Math.PI / 2; g.add(o); });
   pack(g, fans); return { group: g, fans };
+}
+
+/** 비와 눈: 정해 둔 상자 안에서 끝없이 떨어진다. 자리는 그래픽 카드가 시간으로 계산한다 */
+export function weather() {
+  const N = 900, r = seeded(5), at = Array.from({ length: N }, () => [r() * 24 - 12, r() * 10, r() * 22 - 5]), line = new T.BufferGeometry(), dot = new T.BufferGeometry();
+  line.setAttribute('position', new T.Float32BufferAttribute(at.flatMap(p => [...p, ...p]), 3)); line.setAttribute('k', new T.Float32BufferAttribute(at.flatMap(() => [0, 1]), 1)); dot.setAttribute('position', new T.Float32BufferAttribute(at.flat(), 3));
+  const rain = new T.LineSegments(line, shader(shared, 'attribute float k; uniform float time; varying float a; void main(){ vec3 p = position; float h = fract(sin(dot(p.xz, vec2(12.9, 78.2))) * 437.); p.y = mod(p.y - time * (11. + h * 4.), 10.) + k * .42; p.x += k * .05; a = k; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }', 'varying float a; void main(){ gl_FragColor = vec4(vec3(.62, .72, 1.) * (.12 + .3 * (1. - a)), 1.);', { transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+  const snow = new T.Points(dot, quiet(new T.ShaderMaterial({ uniforms: { ...shared, px: { value: 1 } }, vertexShader: 'uniform float time, px; void main(){ vec3 p = position; float h = fract(sin(dot(p.xz, vec2(12.9, 78.2))) * 437.); p.y = mod(p.y - time * (.7 + h * .6), 10.); p.x += sin(time * .8 + h * 40.) * .4; p.z += cos(time * .6 + h * 30.) * .3; vec4 q = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * q; gl_PointSize = (.05 + h * .06) * px / -q.z; }', fragmentShader: 'void main(){ float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard; gl_FragColor = vec4(.92, .95, 1., .85 * smoothstep(1., .5, r)); }', transparent: true, depthWrite: false })));
+  rain.frustumCulled = snow.frustumCulled = false; rain.visible = snow.visible = false; return { rain, snow };
 }

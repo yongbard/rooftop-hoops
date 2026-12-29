@@ -15,4 +15,6 @@ export const LADDER: Team[] = [
   T('옥상 주인', '다 잘합니다. 지금까지 배운 것을 모두 쓰세요.', 'mujin ideun geonwoo haeon', 1.15, { bite: .6, help: 2, fake: 1.4, steal: 1.4 }),
 ];
 /** 사용자가 고른 선수와 겹치면 후보로 바꾼다 */
-export const lineup = (t: Team, mine: string) => { const l = t.who.slice(0, 3); const i = l.indexOf(mine); if (i >= 0) l[i] = t.who[3]; return l.map(id => CHARS.findIndex(c => c.id === id)); };
+export const lineup = (t: Team, mine: string | string[]) => { const used = [mine].flat(), l = t.who.slice(0, 3); l.forEach((id, i) => { if (used.includes(id)) l[i] = [t.who[3], ...CHARS.map(c => c.id)].find(v => !used.includes(v) && !l.includes(v))!; }); return l.map(id => CHARS.findIndex(c => c.id === id)); };
+/** 도장 n 번째 상대. 여덟을 넘으면 밤의 도장: 같은 팀이 더 세고 덜 속는다 */
+export const dojo = (n: number): Team => { const t = LADDER[n % LADDER.length]; return n < LADDER.length ? t : { ...t, k: t.k + .12 + (n - LADDER.length) * .004, style: { ...t.style, bite: t.style.bite * .7, help: t.style.help * 1.3, react: t.style.react * .5 } }; };

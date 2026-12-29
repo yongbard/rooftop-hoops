@@ -47,7 +47,7 @@ export class Ai {
     return c === p && (id !== 'jio' && id !== 'haeon' || dist(p, HOOP) > 5);
   }
   near(p: Player) { return Math.min(...this.s.foes(p).filter(f => !['fall', 'stumble'].includes(f.act.k) && !f.beat && !(f.act.k === 'block' && f.act.t > .3)).map(f => dist(f, p)), 9); }
-  value(p: Player, gap: number) { const d = dist(p, HOOP); return shotChance(p.c, d, gap < .98 ? 'tight' : gap < 1.6 ? 'hand' : 'open', d < 2.6 ? 'good' : 'ok') * (d > ARC ? 3 * this.style[p.team].three : 2) * (d < 2.6 ? 1.05 : 1); }
+  value(p: Player, gap: number) { const d = dist(p, HOOP); return shotChance(p.c, d, gap < .98 ? 'tight' : gap < 1.6 ? 'hand' : 'open', d < 2.6 ? 'good' : 'ok') * (d > ARC ? (this.s.rule.far ?? 3) * this.style[p.team].three : 2) * (d < 2.6 ? 1.05 : 1); }
   lane(a: Player, b: Player) { // 패스길에 가장 가까운 상대까지의 거리
     const dx = b.x - a.x, dz = b.z - a.z, n = dx * dx + dz * dz || 1;
     return Math.min(...this.s.foes(a).map(f => { const u = clamp(((f.x - a.x) * dx + (f.z - a.z) * dz) / n, .1, .92); return Math.hypot(a.x + dx * u - f.x, a.z + dz * u - f.z); }));
