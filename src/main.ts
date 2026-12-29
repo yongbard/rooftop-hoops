@@ -47,7 +47,7 @@ function start(human: boolean) {
   if (import.meta.env.DEV || location.search.includes('debug')) Object.assign(window, { hoops: { get sim() { return sim; }, get me() { return me; }, get ai() { return ai; }, get lesson() { return lesson; }, get shot() { return shot; }, get save() { return save; }, chars: CHARS, view, step: tick, set paused(v: boolean) { paused = v; }, cast(a: number[], b: number[]) { me = -1; sim = new Sim([a, b], 1); ai = new Ai(sim, 1); view.players(sim, -1); } } });
 }
 /** 새 경기를 시작할 때 지난 경기의 것을 비운다 */
-function fresh() { view.players(sim, me); slow = acc = behind = 0; tally = sim.p.map(() => COUNTS.map(() => 0)); feed = { by: -1, to: -1, t: 0 }; rec = new Recorder(sim.p[Math.max(0, me)].team); label = ''; ctl.clear(); }
+function fresh() { past = null; view.players(sim, me); slow = acc = behind = 0; tally = sim.p.map(() => COUNTS.map(() => 0)); feed = { by: -1, to: -1, t: 0 }; rec = new Recorder(sim.p[Math.max(0, me)].team); label = ''; ctl.clear(); }
 /** 설정한 것을 소리와 화면에 옮긴다 */
 function apply() { const s = save.set; setVolume([s.fx, s.music, s.amb]); document.body.classList.toggle('lefty', s.left); document.body.style.setProperty('--bs', ['.88', '1', '1.13'][s.size]); view.lite(s.lite); view.dress(save.kit, save.ball); }
 function place(i: number) { view.place(i); setRain(i === 1); }
@@ -142,7 +142,7 @@ function hear(e: Ev) {
   if (!playing) return;
   switch (e.k) {
     case 'release': pop(e.by, (e.contest === 'open' ? '노마크' : e.eased ? '막아도 쏜다' : e.contest === 'hand' ? '방해받음' : '바짝 막힘') + (e.by === me && !sim.p[me].act.close ? { good: ' · 타이밍 완벽', ok: '', bad: ' · 타이밍 어긋남' }[e.q] : ''), e.contest === 'open' ? '' : 'bad'); break;
-    case 'score': sfx.swish(); if (e.pts === 3 || view.dunked) sfx.cheer(); for (const q of sim.p) if (q.team === sim.p[e.by].team) view.dolls[q.i].cheer = q.i === e.by ? 1.4 : .7; pop(e.by, `+${e.pts}`, 'big'); tally[e.by][PTS] += e.pts; if (sim.ball.sx !== undefined && Math.hypot(sim.ball.sx, sim.ball.sz - 1.6) > 6.6) tally[e.by][THREE]++; if (view.dunked) tally[e.by][DUNK]++; if (feed.to === e.by && feed.t < 4.5) tally[feed.by][AST]++; feed.to = -1; if (sim.p[e.by].team === sim.p[me].team) buzz(e.by === me ? 35 : 15); break;
+    case 'score': sfx.swish(); if (e.pts === 3 || view.dunked) sfx.cheer(); for (const q of sim.p) if (q.team === sim.p[e.by].team) view.dolls[q.i].cheer = q.i === e.by ? 1.4 : .7; pop(e.by, `+${e.pts}`, 'big'); tally[e.by][PTS] += e.pts; if (sim.ball.sx !== undefined && Math.hypot(sim.ball.sx, sim.ball.sz - 1.6) > 6.3) tally[e.by][THREE]++; if (view.dunked) tally[e.by][DUNK]++; if (feed.to === e.by && feed.t < 4.5) tally[feed.by][AST]++; feed.to = -1; if (sim.p[e.by].team === sim.p[me].team) buzz(e.by === me ? 35 : 15); break;
     case 'miss': sfx.rim(); break;
     case 'block': sfx.block(); pop(e.by, e.second ? '협력 블록!' : e.caught ? '잡았다!' : '블록!', 'big'); if (e.second) slow = .45; tally[e.by][BLK]++; if (e.second) tally[e.by][DUO]++; if (e.by === me || e.on === me) buzz([20, 30, 50]); break;
     case 'ankle': sfx.ankle(); pop(e.on, e.fall ? '앵클 브레이커!' : '휘청!', e.fall ? 'big' : ''); if (e.fall) { slow = .45; sfx.cheer(); } tally[e.by][ANK]++; if (e.on === me || e.by === me) buzz(60); break;
@@ -173,18 +173,25 @@ function over() {
   };
   setTimeout(() => { if (sim !== s || !playing) return; playing = ctl.active = false; again(show); }, 1300);
 }
+/** 계산한 두 칸의 사이. 계산은 1초에 60번이라, 화면이 더 자주 그리거나 느린 장면일 때 이것이 없으면 뚝뚝 끊긴다 */
+function between(a: Pick<Frame, 'p' | 'ball' | 'time'>, b: Pick<Frame, 'p' | 'ball' | 'time'>, u: number): Sim {
+  const mix = (x: number, y: number) => x + (y - x) * u, one = <V extends { x: number; y: number; z: number; t?: number }>(q: V, w: V): V => ({ ...q, x: mix(q.x, w.x), y: mix(q.y, w.y), z: mix(q.z, w.z) });
+  const p = a.p.map((q, j) => { const w = b.p[j], turn = Math.atan2(Math.sin(w.face - q.face), Math.cos(w.face - q.face)), same = q.act.k === w.act.k && w.act.t > q.act.t; return { ...one(q, w), vx: mix(q.vx, w.vx), vz: mix(q.vz, w.vz), face: q.face + turn * u, act: same ? { ...q.act, t: mix(q.act.t, w.act.t) } : q.act }; });
+  const ball = a.ball.mode === b.ball.mode && b.ball.t >= a.ball.t ? { ...one(a.ball, b.ball), t: mix(a.ball.t, b.ball.t) } : a.ball; return Object.assign(Object.create(sim) as Sim, { p, ball, time: a.time });
+}
+let past: Pick<Frame, 'p' | 'ball' | 'time'> | null = null;
 /** 다시 보기: 적어 둔 칸을 느리게 이어 그린다 */
 let tape: { f: Frame[]; at: number; seen: number; done: () => void } | null = null;
 function again(done: () => void) { rec?.flush(); const b = rec?.best; if (!b || b.frames.length < 60) { done(); return; } const p = b.frames[0].p[b.by]; $('#replay span').textContent = p.c.name; view.cine = { n: b.by, t: 0 }; tape = { f: b.frames, at: 0, seen: -1, done }; go('replay'); $('#replay').onclick = () => { if (tape) tape.at = 1e9; }; }
 function roll(real: number) {
   const r = tape!, n = r.f.length - 1; r.at += real * 60 * .62; if (r.at >= n) { tape = null; view.cine = null; r.done(); return; }
-  const i = Math.floor(r.at), u = r.at - i, a = r.f[i], b = r.f[i + 1], mix = (x: number, y: number) => x + (y - x) * u, p = a.p.map((q, j) => { const w = b.p[j]; return { ...q, x: mix(q.x, w.x), y: mix(q.y, w.y), z: mix(q.z, w.z), act: { ...q.act, t: q.act.k === w.act.k && w.act.t > q.act.t ? mix(q.act.t, w.act.t) : q.act.t } }; }), same = a.ball.mode === b.ball.mode, ball = same ? { ...a.ball, x: mix(a.ball.x, b.ball.x), y: mix(a.ball.y, b.ball.y), z: mix(a.ball.z, b.ball.z) } : a.ball;
-  const s = { p, ball, phase: 'live', time: a.time, seconds: sim.seconds, score: sim.score, rule: sim.rule, get carrier() { return ball.mode === 'held' ? p[ball.by] : null; } } as unknown as Sim;
+  const i = Math.floor(r.at), s = between(r.f[i], r.f[i + 1], r.at - i); s.phase = 'live';
   while (r.seen < i) for (const e of r.f[++r.seen].events) { if (e.k === 'over') continue; view.event(e, s); if (e.k === 'score') { sfx.swish(); sfx.cheer(); } if (e.k === 'block') sfx.block(); if (e.k === 'ankle') sfx.ankle(); if (e.k === 'bounce') sfx.bounce(); } view.draw(s, Math.max(0, me), real * .62);
 }
-function tick() { if (lesson) return learnTick(); if (shot) return shootTick(); feed.t += DT; ai.observe(); const inp = sim.p.map(p => p.i === me ? ctl.read(mode()) : ai.input(p.i)); sim.step(inp); for (const e of sim.events) { view.event(e, sim); hear(e); } if (me >= 0 && playing) { const t = sim.p[me].team; behind = Math.max(behind, sim.score[1 - t] - sim.score[t]); rec?.add(sim, view.dunked); } }
+function tick() { past = { p: sim.p.map(p => ({ ...p, act: { ...p.act } })), ball: { ...sim.ball }, time: sim.time }; step(); if (sim.events.some(e => e.k === 'start')) past = null; }
+function step() { if (lesson) return learnTick(); if (shot) return shootTick(); feed.t += DT; ai.observe(); const inp = sim.p.map(p => p.i === me ? ctl.read(mode()) : ai.input(p.i)); sim.step(inp); for (const e of sim.events) { view.event(e, sim); hear(e); } if (me >= 0 && playing) { const t = sim.p[me].team; behind = Math.max(behind, sim.score[1 - t] - sim.score[t]); rec?.add(sim, view.dunked); } }
 const mode = (): Mode => shot ? 'ball' : sim.carrier?.i === me ? 'ball' : (sim.carrier || sim.ball.mode === 'pass') && sim.off === sim.p[me].team ? 'off' : 'def';
-let dribT = 0, top1 = 0, sec = 0, KEYS: Record<Mode, [string, PoseName][]>;
+let top1 = 0, sec = 0, KEYS: Record<Mode, [string, PoseName][]>;
 /** 버튼 이름과 그림. 경기 중에 멈칫하지 않게 미리 다 찍어 둔다 */
 function buttons() {
   const c = sim.p[me].c, m = MOVES[c.id], q = MOVE_POSE[c.id], no: [string, PoseName] = ['', 'face']; KEYS = { ball: [['슛', 'shoot'], ['돌파', 'drive'], ['패스', 'toss'], [c.skillName, SKILL_POSE[c.skill]], no, [m.two.name, q.two]], off: [no, no, ['공 줘!', 'cheer'], no, no, [m.off.name, q.off]], def: [['블록', 'block'], ['스틸', 'steal'], ['버티기', 'hold'], ['도움', 'cheer'], no, [m.def.name, q.def]] };
@@ -196,13 +203,13 @@ function hud(dt: number) {
   btns[3].classList.toggle('off', m === 'off' || m === 'ball' && p.cd > 0); btns[5].classList.toggle('off', !(m !== 'def' || sim.off !== p.team) || !sim.ready(p, s2)); const u = btns[4]; u.style.setProperty('--u', String(p.ultT > 0 ? p.ultT / p.c.ultDur * 100 : p.ult)); u.classList.toggle('ready', p.ult >= 100); u.lastElementChild!.textContent = p.ultT > 0 ? String(Math.ceil(p.ultT)) : p.ult >= 100 ? '궁극기' : `${p.ult | 0}%`; $('#s0').textContent = String(shot ? shot.score : sim.score[0]); $('#s1').textContent = String(shot ? save.shoot : sim.score[1]); const s = Math.ceil(shot ? shot.time : sim.time); $('#time').textContent = sim.golden ? '연장' : sim.rule.target ? `${sim.rule.target}점 먼저` : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; if (s !== sec) { if (!sim.golden && !sim.rule.target && !lesson && s < sec) { if (s === 10 && !shot) note('10초 남았습니다'); if (s < 6 && s) sfx.tick(); } sec = s; } const c = $('#clock'); c.textContent = shot ? `${shot.left}개` : String(Math.max(0, Math.ceil(sim.clock))); c.classList.toggle('low', !shot && sim.clock < 4);
   const mt = $('#meter'), show = m === 'ball' && p.act.k === 'shot' && !p.act.close; mt.hidden = !show; if (show) { const q = view.screen(p.x, 1.6 + p.y, p.z); mt.style.left = q.x + 34 + 'px'; mt.style.top = q.y - 50 + 'px'; (mt.firstElementChild as HTMLElement).style.height = Math.min(100, p.act.t / .85 * 100) + '%'; }
   const bal = $('#bal'); (bal.lastElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, p.balance / 100)})`; bal.classList.toggle('low', p.balance < 50); if ((noteT -= dt) < 0) $('#note').className = '';
-  if (!shot && sim.carrier && (dribT += dt) > .571) { dribT = 0; sfx.bounce(); }
+  if (view.thump()) sfx.bounce();
 }
 let last = performance.now();
 function frame(now: number) {
   requestAnimationFrame(frame); const real = Math.max(0, Math.min(.1, (now - last) / 1000)); // 첫 화면의 시각은 last 보다 앞설 수 있다. 음수면 공 좌표가 깨진다
   last = now; beat(paused || document.hidden ? null : playing ? 'game' : 'lobby', playing && !lesson && !shot && !sim.rule.target && sim.time < 30); if (paused) return; if (real < .1) view.pace(real); if (tape) { roll(real); return; } slow = Math.max(0, slow - real); const dt = real * (slow > 0 ? .3 : 1); acc += dt;
-  while (acc >= DT) { acc -= DT; if (playing || court) tick(); } if (court && !playing && sim.phase === 'over') start(false); view.draw(sim, Math.max(0, me), dt); if (playing) hud(real);
+  while (acc >= DT) { acc -= DT; if (playing || court) tick(); } if (court && !playing && sim.phase === 'over') start(false); view.draw(past && past.p.length === sim.p.length ? between(past, sim, acc / DT) : sim, Math.max(0, me), dt); if (playing) hud(real);
 }
 $('#go').onclick = () => save.seen ? ladder() : how(ladder); $('#free').onclick = () => save.seen ? free() : how(free); $('#cup').onclick = () => save.seen ? cup() : how(cup); $('#day').onclick = () => save.seen ? daily() : how(daily); $('#shoot').onclick = shootout; $('#info2').onclick = () => who(save.char, left(save, CHARS[save.char].id) ? 2 : 1); $('#plate').onclick = () => who(save.char, 0); $('#crew').onclick = () => who(save.char, 0); $('#goal').onclick = goals; $('#recs').onclick = records; $('#gear').onclick = settings; $('#learn').onclick = learn; $('#home').onclick = menu;
 $('#tips').onclick = () => panel('조작법', HOW, ['알겠어요', () => {}]); $('#pause').onclick = pause; document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });

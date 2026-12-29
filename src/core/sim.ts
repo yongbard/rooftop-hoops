@@ -2,7 +2,7 @@ import { CHARS, type Char } from './chars.ts';
 import { MOVES, type Slot } from './moves.ts';
 import type { Rule } from './modes.ts';
 
-export const DT = 1 / 60, HOOP = { x: 0, y: 3.05, z: 1.6 }, ARC = 6.6, W = 7.5, L = 12, RELEASE = .62, SHOT_CLOCK = 14;
+export const DT = 1 / 60, HOOP = { x: 0, y: 3.05, z: 1.6 }, ARC = 6.6, W = 7.5, L = 12, RELEASE = .62, G = 9.8, SHOT_CLOCK = 14;
 export interface Input { mx: number; mz: number; shoot: boolean; drive: boolean; pass: boolean; skill: boolean; block: boolean; steal: boolean; hold: boolean; help: boolean; ult: boolean; skill2: boolean }
 export const noInput = (): Input => ({ mx: 0, mz: 0, shoot: false, drive: false, pass: false, skill: false, block: false, steal: false, hold: false, help: false, ult: false, skill2: false });
 export type Kind = 'none' | 'shot' | 'fake' | 'drive' | 'cross' | 'hes' | 'stop' | 'stepback' | 'spin' | 'power' | 'block' | 'steal' | 'stumble' | 'fall' | 'flub' | 'throw' | 'screen' | 'seal' | 'dash' | 'slide' | 'euro';
@@ -27,11 +27,13 @@ export type Ev =
   | { k: 'block'; by: number; on: number; caught: boolean; second: boolean } | { k: 'ankle'; by: number; on: number; fall: boolean }
   | { k: 'fake' | 'jump' | 'pass' | 'cross' | 'drive' | 'rebound' | 'intercept' | 'help' | 'switch' | 'chain' | 'flub' | 'ult' | 'screen' | 'trick'; by: number }
   | { k: 'move'; by: number; slot: Slot } | { k: 'steal'; by: number; ok: boolean } | { k: 'bounce' | 'violation' | 'mustclear' | 'start' | 'over' | 'golden' };
-export interface Ball { mode: 'held' | 'pass' | 'shot' | 'loose'; by: number; to: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; sx: number; sy: number; sz: number; made: boolean; pts: number; tried: number[]; age: number; safe: boolean; last: number; gift?: 'lob' | 'feed' }
+export interface Ball { mode: 'held' | 'pass' | 'shot' | 'loose'; by: number; to: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; sx: number; sy: number; sz: number; made: boolean; pts: number; tried: number[]; age: number; safe: boolean; last: number; /** 빗나갈 때 림의 어디에 맞고 어느 쪽으로 튀는지 */ ang: number; side: number; gift?: 'lob' | 'feed' }
 
 export function rng(seed: number) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+/** 이 골밑 슛이 덩크인지 */
+export const slams = (p: Player) => p.act.close && !p.act.hook && p.c.height > 1.88 && dist(p, HOOP) < 1.5;
 const newAct = (k: Kind, dur: number, dx = 0, dz = 0): Act => ({ k, t: 0, dur, dx, dz, held: true, close: false, hook: false, end: RELEASE, switched: false, again: false, hit: false });
 /** 도무진이 다음 동작으로 이을 수 있는 끝 무렵의 길이(초) */
 export const linkWindow = (p: Player) => p.ultT > 0 ? .28 : .19 - .03 * p.chain;
@@ -57,7 +59,7 @@ export class Sim {
       hesT: 0, quickT: 0, cd: 0, stealCd: 0, hold: false, helpT: 0, missT: 9, beat: false, ult: 0, ultT: 0, pump: 0, pumpT: 0, trickT: 0, sealT: 0, cd2: 0, cdO: 0, cdD: 0, offT: 0, defT: 0,
     })));
     this.prev = this.p.map(noInput);
-    this.ball = { mode: 'held', by: 0, to: 0, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, t: 0, T: 1, sx: 0, sy: 0, sz: 0, made: false, pts: 2, tried: [], age: 0, safe: false, last: -1 };
+    this.ball = { mode: 'held', by: 0, to: 0, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, t: 0, T: 1, sx: 0, sy: 0, sz: 0, made: false, pts: 2, tried: [], age: 0, safe: false, last: -1, ang: 0, side: 1 };
     this.next = this.rand() < .5 ? 0 : 1; this.setup();
   }
   get carrier() { return this.ball.mode === 'held' ? this.p[this.ball.by] : null; }
@@ -214,10 +216,10 @@ export class Sim {
     this.events.push({ k: 'pass', by: p.i });
   }
   release(p: Player) {
-    const a = p.act, seen = this.contest(p), contest = a.close && this.foes(p).some(f => this.using(f, 'def', 'geonwoo') && dist(f, p) < 2.2) ? 'tight' : a.hook && seen === 'tight' ? 'hand' : seen, d = dist(p, HOOP), e = Math.abs(a.t - RELEASE);
+    const a = p.act, seen = this.contest(p), contest = a.close && this.foes(p).some(f => this.using(f, 'def', 'geonwoo') && dist(f, p) < 2.2) ? 'tight' : a.hook && seen === 'tight' ? 'hand' : seen, d = dist(p, HOOP) || .01, e = Math.abs(a.t - RELEASE);
     const q: Quality = a.tap && !a.close ? 'ok' : a.close || a.switched || e < .07 ? 'good' : e < .16 ? 'ok' : 'bad', b = this.ball;
     a.hit = true; const long = d > ARC, eased = (a.ease || this.on(p, 'jio') && !a.close || this.on(p, 'haeon') && long || (this.on(p, 'doha') || this.on(p, 'baeksan') || p.sealT > 0) && a.close || this.mates(p).some(m => this.on(m, 'haram'))), felt: Result = eased ? contest === 'tight' ? 'hand' : 'open' : contest, luck = (1 + .06 * p.pump) * (a.luck ?? 1); p.pump = 0;
-    Object.assign(b, { mode: 'shot', by: p.i, t: 0, T: .5 + d * .075, sx: p.x, sy: p.c.height + .45 + p.y, sz: p.z, pts: d > ARC ? this.rule.far ?? 3 : 2, made: this.rand() < shotChance(p.c, d, felt, q, this.on(p, 'haeon')) * luck, age: 0 });
+    Object.assign(b, { mode: 'shot', by: p.i, t: 0, T: slams(p) ? .1 : .55 + d * .1, sx: p.x + (HOOP.x - p.x) / d * .3, sy: p.c.height * 1.12 + p.y, sz: p.z + (HOOP.z - p.z) / d * .3, ang: Math.PI * (this.rand() * .9 + .05), side: this.rand() < .5 ? -1 : 1, pts: d > ARC ? this.rule.far ?? 3 : 2, made: this.rand() < shotChance(p.c, d, felt, q, this.on(p, 'haeon')) * luck, age: 0 });
     this.events.push({ k: 'release', by: p.i, contest, eased, q, three: d > ARC });
     this.tryBlock();
   }
@@ -231,7 +233,7 @@ export class Sim {
       const second = this.mates(d).some(m => m.missT < 1.2 || m.beat), caught = bar || !wide && Math.abs(u - .42) < .14 && this.rand() < (d.c.id === 'geonwoo' ? .8 : .4);
       this.charge(d, 20); this.events.push({ k: 'block', by: d.i, on: s.i, caught, second });
       if (caught) this.give(d);
-      else { const g = dist(s, HOOP) || 1; Object.assign(b, { mode: 'loose', x: s.x, y: 2.7, z: s.z, vx: (s.x - HOOP.x) / g * 4 + (this.rand() - .5) * 5, vy: 1.5, vz: (s.z - HOOP.z) / g * 4 + (this.rand() - .5) * 3, age: 0 }); }
+      else { const g = dist(s, HOOP) || 1; Object.assign(b, { mode: 'loose', vx: (s.x - HOOP.x) / g * 4 + (this.rand() - .5) * 5, vy: 1.5, vz: (s.z - HOOP.z) / g * 4 + (this.rand() - .5) * 3, age: 0 }); }
       return;
     }
   }
@@ -279,7 +281,8 @@ export class Sim {
       case 'euro': { const d = dist(p, HOOP) || 1; if (a.t < .2) burst(7); else { tx = (HOOP.x - p.x) / d * 7.6; tz = (HOOP.z - p.z) / d * 7.6; grip = 40; } break; }
       case 'shot': {
         const up = .28, u = (a.t - up) / (a.dur - up); if (a.t > up) p.y = Math.max(0, 4 * (a.close ? .75 : .5) * u * (1 - u));
-        const d = dist(p, HOOP), v = a.fly ?? (this.on(p, 'ideun') ? 5 : 2.6); if (a.back) { tx = -(HOOP.x - p.x) / (d || 1) * a.back; tz = -(HOOP.z - p.z) / (d || 1) * a.back; } else if (a.close && d > .9) { tx = (HOOP.x - p.x) / d * v; tz = (HOOP.z - p.z) / d * v; } else tx = tz = 0; grip = 7;
+        const d = dist(p, HOOP), v = a.fly ?? (this.on(p, 'ideun') ? 5 : clamp((d - .8) / Math.max(.12, a.end - a.t), 0, 4)); // 놓을 때 골대 앞에 닿도록 달리던 힘을 이어 간다
+         if (a.back) { tx = -(HOOP.x - p.x) / (d || 1) * a.back; tz = -(HOOP.z - p.z) / (d || 1) * a.back; } else if (a.close && d > .85) { tx = (HOOP.x - p.x) / d * v; tz = (HOOP.z - p.z) / d * v; } else tx = tz = 0; grip = 7;
         if (!a.hit && mine && (a.t >= (a.close || a.switched ? a.end : .85) || !a.close && !a.held && a.t > (a.tap ? RELEASE : .34))) this.release(p); break;
       }
       case 'block': { const u = (a.t - .08) / .62; p.y = u > 0 && u < 1 ? 4 * .85 * u * (1 - u) : 0; tx *= u > 0 && u < 1 ? .45 : .1; tz *= u > 0 && u < 1 ? .45 : .1; if ((a.dx || a.dz) && u < 1) { tx = a.dx * 6; tz = a.dz * 6; } grip = a.dx || a.dz ? 12 : 5; if (u >= 1 && !a.hit) { a.hit = true; p.missT = 0; } break; }
@@ -334,15 +337,15 @@ export class Sim {
       return;
     }
     if (b.mode === 'shot') {
-      const u = Math.min(1, b.t / b.T), arc = 1.1 + b.T * 1.3; b.x = b.sx + (HOOP.x - b.sx) * u; b.z = b.sz + (HOOP.z - b.sz) * u; b.y = b.sy + (HOOP.y - b.sy) * u + 4 * arc * u * (1 - u);
+      const u = Math.min(1, b.t / b.T), off = b.made ? 0 : .25 * b.side, hx = HOOP.x + Math.cos(b.ang) * off, hz = HOOP.z + Math.sin(b.ang) * off, hy = HOOP.y + (b.made ? 0 : .15); b.x = b.sx + (hx - b.sx) * u; b.z = b.sz + (hz - b.sz) * u; b.y = b.sy + (hy - b.sy) * u + G * b.T * b.T / 2 * u * (1 - u); // 떨어진 공과 같은 중력으로 난다
       if (u < 1) return;
-      const ang = Math.PI * (this.rand() * .9 + .05), v = 1.2 + this.rand() * 2.8;
-      Object.assign(b, { mode: 'loose', age: 0, vx: b.made ? 0 : Math.cos(ang) * v, vz: b.made ? 0 : Math.sin(ang) * v, vy: b.made ? -2 : 2.5 + this.rand() * 1.8 });
+      const v = 1.2 + this.rand() * 2.8;
+      Object.assign(b, { mode: 'loose', age: 0, vx: b.made ? 0 : Math.cos(b.ang) * v, vz: b.made ? 0 : Math.sin(b.ang) * v, vy: b.made ? -2 : 2.5 + this.rand() * 1.8 });
       if (b.made) { const s = this.p[b.by]; this.score[s.team] += b.pts; this.charge(s, b.pts * 7); for (const m of this.mates(s)) if (m.c.id === 'doha') this.charge(m, 8); if (b.last >= 0 && b.last !== b.by && this.p[b.last].team === s.team) this.charge(this.p[b.last], 9); this.events.push({ k: 'score', by: b.by, pts: b.pts }); if (this.golden || this.score[s.team] >= (this.rule.target ?? 1e9) || this.time <= 0 && !this.rule.target && this.score[0] !== this.score[1]) { this.phase = 'over'; this.events.push({ k: 'over' }); } else this.stop(s.team ? 0 : 1); }
       else { this.clock = this.rule.clock ?? SHOT_CLOCK; this.events.push({ k: 'miss' }); }
       return;
     }
-    b.vy -= 9.8 * DT; b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
+    b.vy -= G * DT; b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
     if (b.y < .12) { b.y = .12; if (b.vy < -1) this.events.push({ k: 'bounce' }); b.vy = Math.abs(b.vy) > .8 ? -b.vy * .6 : 0; b.vx *= .75; b.vz *= .75; }
     if (Math.abs(b.x) > W - .2) { b.x = clamp(b.x, -W + .2, W - .2); b.vx *= -.5; } // 철망에 맞고 돌아온다
     if (b.z < .3 || b.z > L - .2) { b.z = clamp(b.z, .3, L - .2); b.vz *= -.5; }

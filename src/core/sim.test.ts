@@ -54,3 +54,11 @@ describe('공수 교대와 시간', () => {
   });
   it('동점이면 먼저 넣을 때까지 간다', () => { const s = live(); s.time = .1; run(s, .3, () => {}); expect(s.golden).toBe(true); expect(s.phase).toBe('live'); });
 });
+
+describe('공이 나는 길', () => {
+  /** (0, z) 에서 혼자 던져 공의 자리를 칸마다 적는다 */
+  const toss = (z: number, made: boolean, who = 2) => { const s = new Sim([[who, 0, 1], [3, 4, 7]], 3), path: { y: number; x: number; z: number; mode: string }[] = []; s.phase = 'live'; s.needClear = false; s.ball.by = 0; for (let n = 0; n < 160 && s.phase === 'live'; n++) { s.p.forEach((p, i) => { if (i) Object.assign(p, { x: -6 + i, z: 11.4 }); else if (!n) Object.assign(p, { x: 0, z }); }); const i = s.p.map(noInput); i[0].shoot = n < 38; s.step(i); if (s.ball.mode === 'shot') s.ball.made = made; if (s.ball.mode !== 'held') path.push({ ...s.ball }); else if (path.length) break; } return path; };
+  it('멀든 가깝든 같은 중력으로 떨어진다', () => { for (const z of [3.4, 6, 9]) { const f = toss(z, true).filter(q => q.mode === 'shot'), m = f.length >> 1; expect((2 * f[m].y - f[m + 1].y - f[m - 1].y) * 3600).toBeCloseTo(9.8, 1); } });
+  it('빗나간 공은 림 가운데가 아니라 테두리에 맞고 튄다', () => { const f = toss(6, false), i = f.findIndex(q => q.mode === 'loose'); expect(Math.hypot(f[i].x - HOOP.x, f[i].z - HOOP.z)).toBeGreaterThan(.2); expect(f[i + 5].y).toBeGreaterThan(f[i].y); });
+  it('덩크는 공이 솟지 않고 바로 꽂힌다', () => { const f = toss(2.7, true, 5).filter(q => q.mode === 'shot'); expect(f.length).toBeLessThan(9); });
+});

@@ -21,7 +21,7 @@ const PLACE: Place[] = [
   { sky: [1, 1, 1], day: 1, cloud: .1, sun: [1, 1.12, 1.35], sunK: 1.18, dusk: [0, .06], wet: .15, roof: 0xb7a99a, court: ['#3f8f6b', '#e0b271', '#fff0b8', '#c9874a', '#d0694a', '#fffdf2'] },
 ];
 export class View {
-  scene = new T.Scene(); cam = new T.PerspectiveCamera(42, 2, .1, 120); dolls: Doll[] = []; private r: T.WebGLRenderer; private fx: OutlineEffect; private ball: T.Mesh; private ballShadow: T.Mesh; private net: T.Mesh; private netT = 0; private look = new T.Vector3(0, 1.5, 4); private shake = 0; private v = new T.Vector3(); private seen = new T.Vector3(); private off = new T.Vector3(); private was = -1; private pull = 1; private w = 0; private h = 0; private sun!: T.DirectionalLight; private level = 0; private sum = 0; private count = 0; private slow = 0; private floor = -.8; private bits: { m: T.Mesh; v: T.Vector3; t: number }[] = [];
+  scene = new T.Scene(); cam = new T.PerspectiveCamera(42, 2, .1, 120); dolls: Doll[] = []; private r: T.WebGLRenderer; private fx: OutlineEffect; private ball: T.Mesh; private ballShadow: T.Mesh; private net: T.Mesh; private netT = 0; private look = new T.Vector3(0, 1.5, 4); private shake = 0; private v = new T.Vector3(); private seen = new T.Vector3(); private off = new T.Vector3(); private was = -1; private left = 1; private pull = 1; private w = 0; private h = 0; private sun!: T.DirectionalLight; private level = 0; private sum = 0; private count = 0; private slow = 0; private floor = -.8; private bits: { m: T.Mesh; v: T.Vector3; t: number }[] = [];
   private post: Post; private hemi = new T.HemisphereLight(0xffd9c8, 0x7a6aa8, 1.5); private sparks = new Sparks(); private rings = new Rings(); private motes = motes(); private glow!: T.Points<T.BufferGeometry, T.ShaderMaterial>; private fans: T.Object3D[] = []; private trails: Trail[] = []; private ballTrail = new Trail(0xffa04a, .13, 20); private wet!: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>; private mirror = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType }); private mcam = new T.PerspectiveCamera(); private lamp = new T.PointLight(0xffffff, 0, 7, 1.4); private led!: T.MeshBasicMaterial; private ledT = 0; private rockets: { t: number; x: number; y: number; z: number; c: number }[] = []; private kick = 0; private steam = 0; private birds!: T.InstancedMesh; private was2: { y: number; k: string }[] = []; private hot = 0;
   /** 움직임을 줄여 달라고 한 기기에서는 흔들림과 번쩍임을 뺀다 */
   private calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -160,11 +160,15 @@ export class View {
   }
   draw(sim: Sim, me: number, dt: number) {
     this.size(); if (this.star) return this.showing(sim, dt);
-    const b = sim.ball, c = sim.carrier; sim.p.forEach((p, i) => this.dolls[i].update(p, c === p, dt, sim));
+    const b = sim.ball, c = sim.carrier, who = c ? c.i : -1; if (c && who !== this.was) this.dolls[who].take(this.seen); sim.p.forEach((p, i) => this.dolls[i].update(p, c === p, dt, sim));
     const mine = this.dolls[me], p = sim.p[me]; if (mine) { const glow = p.c.id === 'mujin' && ['drive', 'cross', 'fake', 'stop'].includes(p.act.k) && p.act.dur - p.act.t < linkWindow(p) && (p.chain < 3 || p.ultT > 0); if (glow) mine.ring.scale.setScalar(1.35); mine.ring.material.color.set(glow ? 0xffffff : 0xffe45c); }
-    // 손에서 떠나거나 손으로 들어올 때 공이 튀지 않게 어긋난 만큼을 짧게 줄여 간다
-    const at = c ? this.dolls[c.i].ballAt : this.v.set(b.x, b.y, b.z), who = c ? c.i : -1; if (who !== this.was) { this.off.copy(this.seen).sub(at); if (this.off.length() > 2) this.off.set(0, 0, 0); this.was = who; } this.off.multiplyScalar(Math.exp(-dt * 14));
-    this.seen.copy(at).add(this.off); this.ball.position.copy(this.seen); this.ball.rotation.x -= dt * 8; this.ball.rotation.z += dt * 1.7; this.ballShadow.position.set(this.seen.x, .02, this.seen.z);
+    // 손을 떠날 때 손의 자리와 계산한 출발점이 어긋난 만큼을 날아가는 동안 고르게 줄인다. 그래야 포물선이 꺾이지 않는다
+    const at = c ? this.dolls[c.i].ballAt : this.v.set(b.x, b.y, b.z), fly = !c && (b.mode === 'shot' || b.mode === 'pass'), old = this.seen.clone();
+    if (who !== this.was) { this.was = who; if (c) this.off.set(0, 0, 0); else { this.off.copy(this.seen); if (fly) this.off.sub(new T.Vector3(b.sx, b.sy, b.sz)); else this.off.sub(at); if (this.off.length() > 2) this.off.set(0, 0, 0); } this.left = 1; }
+    if (fly) this.left = Math.max(0, 1 - b.t / b.T); else { this.off.multiplyScalar(this.left * Math.exp(-dt * 14)); this.left = 1; }
+    this.seen.copy(at).addScaledVector(this.off, this.left); this.ball.position.copy(this.seen);
+    // 던진 공은 뒤로, 구르는 공은 가는 쪽으로 돈다. 손에 쥔 공은 돌지 않는다
+    const go = old.sub(this.seen).negate(), far = Math.hypot(go.x, go.z), hand = !!c && ['shot', 'fake'].includes(c.act.k); if (far > 1e-4 && !hand) this.ball.rotateOnWorldAxis(new T.Vector3(go.z / far, 0, -go.x / far), fly ? -13 * dt : Math.min(c ? 6 * dt : 1, far / .15)); this.ballShadow.position.set(this.seen.x, .02, this.seen.z);
     for (const q of this.bits) { if (q.t <= 0) continue; q.t -= dt; q.v.y -= 9 * dt; q.m.position.addScaledVector(q.v, dt); q.m.rotation.x += dt * 9; q.m.rotation.y += dt * 7; if (q.m.position.y < .05) { q.m.position.y = .05; q.v.multiplyScalar(.4); } q.m.scale.setScalar(Math.min(1, q.t * 3)); if (q.t <= 0) q.m.visible = false; }
     this.netT = Math.max(0, this.netT - dt); this.net.scale.set(1 + Math.sin(this.netT * 22) * this.netT * .5, 1 + Math.cos(this.netT * 22) * this.netT * .7, 1 + Math.sin(this.netT * 22) * this.netT * .5); this.net.position.y = HOOP.y - .23 * this.net.scale.y;
     this.live(sim, dt);
@@ -193,5 +197,7 @@ export class View {
     const q = sim.p[this.cine!.n], b = this.seen, a = -.75 + (this.cine!.t += dt) * .3, tall = this.w < this.h, r = tall ? 6.4 : 4.6, x = (q.x * 2 + b.x) / 3, z = (q.z * 2 + b.z) / 3, y = Math.max(1.3, (q.y + 1.2 + b.y) / 2); if (this.cine!.t <= dt * 1.5) this.look.set(x, y, z); else this.look.lerp(this.v.set(x, y, z), 1 - Math.exp(-dt * 6));
     this.cam.position.set(Math.max(-7.4, Math.min(7.4, this.look.x + Math.sin(a) * r)), 1.15, Math.max(1.5, this.look.z + Math.cos(a) * r)); this.cam.lookAt(this.look.x, this.look.y + .15, this.look.z); this.cam.updateMatrixWorld(); sim.p.forEach((o, i) => { const near = Math.hypot(o.x - this.cam.position.x, o.z - this.cam.position.z) < 2; for (const m of [this.dolls[i].root, this.dolls[i].shadow, this.dolls[i].ring]) m.visible = !near; this.hid ||= near; }); this.air(dt); this.out(q); // 카메라 바로 앞을 막는 선수는 감춘다
   }
+  /** 튀기던 공이 방금 바닥에 닿았는지 */
+  thump() { const d = this.dolls.filter(d => d.thump); for (const q of d) q.thump = false; return d.length > 0; }
   screen(x: number, y: number, z: number) { const v = this.v.set(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h }; }
 }
