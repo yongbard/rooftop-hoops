@@ -103,7 +103,7 @@ export class Sim {
     const press = (k: 'shoot' | 'drive' | 'pass' | 'skill' | 'block' | 'steal' | 'help') => now[k] && !was[k];
     const a = p.act, mine = this.carrier === p, free = a.k === 'none', len = Math.hypot(now.mx, now.mz), mx = len > 1 ? now.mx / len : now.mx, mz = len > 1 ? now.mz / len : now.mz;
     p.hold = false;
-    if (now.ult && !was.ult && p.ult >= 100 && !['fall', 'stumble', 'flub'].includes(a.k)) this.ultimate(p);
+    if (now.ult && p.ult >= 100 && !['fall', 'stumble', 'flub'].includes(a.k)) this.ultimate(p);
     if (mine) {
       if (a.k === 'shot') {
         a.held &&= now.shoot;
