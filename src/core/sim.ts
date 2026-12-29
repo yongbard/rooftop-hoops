@@ -1,0 +1,304 @@
+import { CHARS, type Char } from './chars.ts';
+
+export const DT = 1 / 60, HOOP = { x: 0, y: 3.05, z: 1.6 }, ARC = 6.6, W = 7.5, L = 12, RELEASE = .62, SHOT_CLOCK = 14;
+export interface Input { mx: number; mz: number; shoot: boolean; drive: boolean; pass: boolean; skill: boolean; block: boolean; steal: boolean; hold: boolean; help: boolean }
+export const noInput = (): Input => ({ mx: 0, mz: 0, shoot: false, drive: false, pass: false, skill: false, block: false, steal: false, hold: false, help: false });
+export type Kind = 'none' | 'shot' | 'fake' | 'drive' | 'cross' | 'hes' | 'stop' | 'stepback' | 'spin' | 'power' | 'block' | 'steal' | 'stumble' | 'fall' | 'flub' | 'throw';
+export interface Act { k: Kind; t: number; dur: number; dx: number; dz: number; held: boolean; close: boolean; hook: boolean; end: number; switched: boolean; hit: boolean }
+export interface Player {
+  i: number; team: 0 | 1; c: Char; x: number; z: number; vx: number; vz: number; y: number; face: number; act: Act;
+  balance: number; calm: number; stamina: number; heat: number; chain: number; hesT: number; quickT: number; cd: number; stealCd: number;
+  hold: boolean; helpT: number; missT: number; beat: boolean;
+}
+export type Result = 'open' | 'hand' | 'tight';
+export type Quality = 'good' | 'ok' | 'bad';
+export type Ev =
+  | { k: 'release'; by: number; contest: Result; q: Quality; three: boolean } | { k: 'score'; by: number; pts: number } | { k: 'miss' }
+  | { k: 'block'; by: number; on: number; caught: boolean; second: boolean } | { k: 'ankle'; by: number; on: number; fall: boolean }
+  | { k: 'fake' | 'jump' | 'pass' | 'cross' | 'drive' | 'rebound' | 'intercept' | 'help' | 'switch' | 'chain' | 'flub'; by: number }
+  | { k: 'steal'; by: number; ok: boolean } | { k: 'bounce' | 'violation' | 'mustclear' | 'start' | 'over' | 'golden' };
+export interface Ball { mode: 'held' | 'pass' | 'shot' | 'loose'; by: number; to: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; sx: number; sy: number; sz: number; made: boolean; pts: number; tried: number[]; age: number }
+
+export function rng(seed: number) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+export const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+const newAct = (k: Kind, dur: number, dx = 0, dz = 0): Act => ({ k, t: 0, dur, dx, dz, held: true, close: false, hook: false, end: RELEASE, switched: false, hit: false });
+const CHAINABLE: Kind[] = ['drive', 'cross', 'fake', 'stop'];
+const SPOTS = [{ x: 0, z: 9.3 }, { x: -5.4, z: 6.6 }, { x: 4.2, z: 3.6 }];
+
+export function shotChance(c: Char, d: number, contest: Result, q: Quality) {
+  const three = d > ARC;
+  let p = contest === 'open' ? (three ? { good: .7, ok: .48, bad: .22 } : { good: .9, ok: .7, bad: .42 })[q]
+    : (contest === 'hand' ? (three ? .28 : .45) : (three ? .1 : .2)) * { good: 1.15, ok: 1, bad: .6 }[q];
+  p *= three ? c.three : d < 2.6 ? c.close * 1.05 : c.mid;
+  if (d > 8) p *= Math.max(.1, 1 - (d - 8) * .28);
+  return clamp(p, .02, .97);
+}
+
+export class Sim {
+  p: Player[] = []; score = [0, 0]; time: number; clock = SHOT_CLOCK; off: 0 | 1 = 0; needClear = false; phase: 'live' | 'dead' | 'over' = 'dead'; dead = 1; golden = false;
+  events: Ev[] = []; rand: () => number; prev: Input[]; ball: Ball; next: 0 | 1 = 0; warn = 0;
+  constructor(teams: [number[], number[]], seed = 1, seconds = 180) {
+    this.rand = rng(seed); this.time = seconds;
+    teams.forEach((t, team) => t.forEach(ci => this.p.push({
+      i: this.p.length, team: team as 0 | 1, c: CHARS[ci], x: 0, z: 0, vx: 0, vz: 0, y: 0, face: 0, act: newAct('none', 0), balance: 100, calm: 1, stamina: 100, heat: 0, chain: 0,
+      hesT: 0, quickT: 0, cd: 0, stealCd: 0, hold: false, helpT: 0, missT: 9, beat: false,
+    })));
+    this.prev = this.p.map(noInput);
+    this.ball = { mode: 'held', by: 0, to: 0, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, t: 0, T: 1, sx: 0, sy: 0, sz: 0, made: false, pts: 2, tried: [], age: 0 };
+    this.next = this.rand() < .5 ? 0 : 1; this.setup();
+  }
+  get carrier() { return this.ball.mode === 'held' ? this.p[this.ball.by] : null; }
+  mates(p: Player) { return this.p.filter(q => q.team === p.team && q !== p); }
+  foes(p: Player) { return this.p.filter(q => q.team !== p.team); }
+
+  setup() {
+    this.off = this.next; this.clock = SHOT_CLOCK; this.needClear = false;
+    for (const p of this.p) {
+      const s = SPOTS[p.i % 3], d = Math.hypot(s.x - HOOP.x, s.z - HOOP.z), k = p.team === this.off ? 1 : (d - 1.8) / d;
+      Object.assign(p, { x: HOOP.x + (s.x - HOOP.x) * k, z: HOOP.z + (s.z - HOOP.z) * k, vx: 0, vz: 0, y: 0, act: newAct('none', 0), balance: 100, stamina: 100, heat: 0, chain: 0, helpT: 0, missT: 9, beat: false, hold: false });
+      p.face = p.team === this.off ? Math.atan2(HOOP.x - p.x, HOOP.z - p.z) : Math.atan2(p.x - HOOP.x, p.z - HOOP.z);
+    }
+    this.give(this.p[this.off * 3]);
+  }
+  give(p: Player) {
+    const b = this.ball;
+    if (p.team !== this.off) { this.off = p.team; this.needClear = true; this.clock = SHOT_CLOCK; }
+    b.mode = 'held'; b.by = p.i; b.age = 0;
+    if (p.act.k === 'shot' || p.act.k === 'fake') p.act = newAct('none', 0);
+  }
+  contest(p: Player): Result {
+    let r: Result = 'open';
+    for (const d of this.foes(p)) {
+      if (d.beat || d.missT < (d.c.id === 'ihyeon' ? .1 : .55) || ['fall', 'stumble', 'flub'].includes(d.act.k) || d.act.k === 'block' && d.act.t > .6) continue;
+      const g = dist(p, d); if (g < .98) return 'tight'; if (g < 1.6) r = 'hand';
+    }
+    return r;
+  }
+  hurt(d: Player, by: Player, n: number) {
+    if (['fall', 'stumble'].includes(d.act.k) || d.y > .05) return;
+    d.balance -= n * (d.hold ? (d.c.id === 'geonwoo' ? .15 : .3) : 1); d.calm = 0;
+    if (d.balance > 22) return;
+    const fall = this.rand() < .45;
+    d.act = newAct(fall ? 'fall' : 'stumble', fall ? 1.5 : .8); d.balance = 65; d.missT = 0;
+    this.events.push({ k: 'ankle', by: by.i, on: d.i, fall });
+  }
+  begin(p: Player, k: Kind, dur: number, dx = 0, dz = 0) { p.act = newAct(k, dur, dx, dz); }
+  /** 도무진: 동작 끝 무렵에 누르면 이어진다. 되면 true, 박자를 놓쳤으면 false, 상관없으면 null */
+  link(p: Player): boolean | null {
+    if (p.c.id !== 'mujin' || !CHAINABLE.includes(p.act.k)) return null;
+    const left = p.act.dur - p.act.t;
+    if (left < .19 - .03 * p.chain && p.chain < 3) { p.chain++; p.stamina -= 8; this.events.push({ k: 'chain', by: p.i }); return true; }
+    if (p.chain > 0) { p.chain = 0; this.begin(p, 'flub', .45); this.events.push({ k: 'flub', by: p.i }); return false; }
+    return null;
+  }
+
+  control(p: Player, now: Input, was: Input) {
+    const press = (k: 'shoot' | 'drive' | 'pass' | 'skill' | 'block' | 'steal' | 'help') => now[k] && !was[k];
+    const a = p.act, mine = this.carrier === p, free = a.k === 'none', len = Math.hypot(now.mx, now.mz), mx = len > 1 ? now.mx / len : now.mx, mz = len > 1 ? now.mz / len : now.mz;
+    p.hold = false;
+    if (mine) {
+      if (a.k === 'shot') {
+        a.held &&= now.shoot;
+        if (press('drive') && p.c.id === 'ideun' && a.close && !a.switched && a.t > .3 && a.t < a.end) {
+          a.switched = true; a.end = Math.max(a.end, a.t + .36); a.dur = a.end + .3;
+          for (const d of this.foes(p)) if (d.act.k === 'block') d.beat = true;
+          this.events.push({ k: 'switch', by: p.i });
+        }
+        if (!a.held && a.t < .2 && !a.hook) { p.act = { ...newAct('fake', .45), t: a.t }; this.events.push({ k: 'fake', by: p.i }); }
+        return;
+      }
+      const canLink = CHAINABLE.includes(a.k) && p.c.id === 'mujin', open = free || canLink;
+      if (press('shoot') && (open || a.k === 'drive' || a.k === 'cross' || a.k === 'spin' || a.k === 'power' || a.k === 'hes' || a.k === 'stepback')) {
+        if (this.needClear) { if (this.warn <= 0) { this.events.push({ k: 'mustclear' }); this.warn = 1; } return; }
+        const l = this.link(p); if (l === false) return;
+        this.shoot(p, l === true); return;
+      }
+      if (press('pass') && !['fall', 'stumble', 'flub', 'throw'].includes(a.k)) { this.pass(p, mx, mz); return; }
+      if (press('drive') && p.stamina > 10 && (open || (a.k === 'drive' || a.k === 'cross') && a.t > .12 || a.k === 'hes')) {
+        const l = this.link(p); if (l === false) return;
+        let dx = mx, dz = mz; const n = Math.hypot(dx, dz);
+        if (n < .25) { const d = dist(p, HOOP) || 1; dx = (HOOP.x - p.x) / d; dz = (HOOP.z - p.z) / d; } else { dx /= n; dz /= n; }
+        const moving = a.k === 'drive' || a.k === 'cross' || a.k === 'hes' || (l === true && (a.dx || a.dz));
+        if (moving) {
+          if (a.k !== 'hes' && dx * a.dx + dz * a.dz > .5) { // 같은 쪽을 또 누르면 골대 방향을 축으로 뒤집는다
+            const d = dist(p, HOOP) || 1, hx = (HOOP.x - p.x) / d, hz = (HOOP.z - p.z) / d, side = a.dx * hz - a.dz * hx;
+            const s = Math.abs(side) < .15 ? (this.rand() < .5 ? 1 : -1) : -Math.sign(side); dx = hx * .45 + hz * s * .9; dz = hz * .45 - hx * s * .9; const m = Math.hypot(dx, dz); dx /= m; dz /= m;
+          }
+          const mult = p.c.handle * (p.hesT > 0 ? 1.7 : 1) * (l ? 1 + .25 * p.chain : 1 / (1 + .5 * p.heat));
+          this.begin(p, 'cross', .38, dx, dz); p.stamina -= 13; if (!l) p.heat++; p.hesT = 0; this.events.push({ k: 'cross', by: p.i });
+          for (const d of this.foes(p)) if (dist(p, d) < 2.6) this.hurt(d, p, 42 * mult * (Math.hypot(d.vx, d.vz) > 1.5 ? 1 : .75));
+        } else {
+          this.begin(p, 'drive', .42, dx, dz); p.stamina -= 14; this.events.push({ k: 'drive', by: p.i });
+          for (const d of this.foes(p)) if (dist(p, d) < 2.2) this.hurt(d, p, 12 * p.c.handle);
+        }
+        return;
+      }
+      if (press('skill')) this.skill(p, mx, mz);
+      return;
+    }
+    if (press('help')) { p.helpT = 1.8; this.events.push({ k: 'help', by: p.i }); }
+    if (this.off === p.team && this.carrier) { if (press('pass')) p.helpT = 1.2; return; } // 공을 달라는 신호
+    if (press('block') && (free || a.k === 'steal' && a.t > .3)) { this.begin(p, 'block', p.c.id === 'ihyeon' ? .76 : 1); p.beat = false; this.events.push({ k: 'jump', by: p.i }); return; }
+    if (press('steal') && free && p.stealCd <= 0) { this.begin(p, 'steal', .4); p.stealCd = 1.1; return; }
+    p.hold = now.hold && free;
+  }
+  shoot(p: Player, quick: boolean) {
+    const a = newAct('shot', RELEASE + .3); a.close = dist(p, HOOP) < 2.6; if (quick || p.quickT > 0) a.t = .1;
+    if (p.act.k !== 'none') { a.dx = p.act.dx; a.dz = p.act.dz; }
+    p.act = a; p.chain = 0;
+  }
+  skill(p: Player, mx: number, mz: number) {
+    const a = p.act, k = p.c.skill, d = dist(p, HOOP) || 1, hx = (HOOP.x - p.x) / d, hz = (HOOP.z - p.z) / d, n = Math.hypot(mx, mz), dx = n > .25 ? mx / n : hx, dz = n > .25 ? mz / n : hz;
+    if (k === 'stop') { // 재사용 대기 없이 돌파·페이크를 끊는다
+      if (!CHAINABLE.includes(a.k) || a.k === 'stop') return;
+      const l = this.link(p); if (l === false) return;
+      const { dx: ox, dz: oz } = a; this.begin(p, 'stop', .3, ox, oz); p.vx = p.vz = 0;
+      for (const f of this.foes(p)) if (dist(p, f) < 2.4) this.hurt(f, p, l ? 28 : 14); return;
+    }
+    if (p.cd > 0 || a.k !== 'none' && a.k !== 'drive' && a.k !== 'cross') return;
+    if (k === 'hook') {
+      if (this.needClear) { this.events.push({ k: 'mustclear' }); return; }
+      if (d > 5) return; this.shoot(p, false); p.act.hook = p.act.close = true;
+    } else if (k === 'hes') { this.begin(p, 'hes', .3); p.hesT = .9; }
+    else if (k === 'stepback') { this.begin(p, 'stepback', .3, -hx, -hz); p.quickT = .8; }
+    else this.begin(p, k, .5, dx, dz);
+    p.cd = 4;
+  }
+  pass(p: Player, mx: number, mz: number, to?: Player) {
+    const n = Math.hypot(mx, mz);
+    to ??= this.mates(p).sort((a, b) => { const v = (q: Player) => n > .25 ? ((q.x - p.x) * mx + (q.z - p.z) * mz) / (dist(p, q) * n || 1) : Math.min(3, ...this.foes(p).map(f => dist(f, q))); return v(b) - v(a); })[0];
+    const d = dist(p, to), T = d / 14 + .06, b = this.ball;
+    Object.assign(b, { mode: 'pass', by: p.i, to: to.i, t: 0, T, sx: p.x, sy: 1.3 + p.y, sz: p.z, tried: [], age: 0 }); this.begin(p, 'throw', .25); p.chain = 0;
+    this.events.push({ k: 'pass', by: p.i });
+  }
+  release(p: Player) {
+    const a = p.act, contest = a.hook && this.contest(p) === 'tight' ? 'hand' : this.contest(p), d = dist(p, HOOP), e = Math.abs(a.t - RELEASE);
+    const q: Quality = a.close || a.switched || e < .07 ? 'good' : e < .16 ? 'ok' : 'bad', b = this.ball;
+    a.hit = true;
+    Object.assign(b, { mode: 'shot', by: p.i, t: 0, T: .5 + d * .075, sx: p.x, sy: p.c.height + .45 + p.y, sz: p.z, pts: d > ARC ? 3 : 2, made: this.rand() < shotChance(p.c, d, contest, q), age: 0 });
+    this.events.push({ k: 'release', by: p.i, contest, q, three: d > ARC });
+    this.tryBlock();
+  }
+  tryBlock() {
+    const b = this.ball, s = this.p[b.by];
+    for (const d of this.foes(s)) {
+      if (d.act.k !== 'block' || d.beat) continue;
+      const u = (d.act.t - .08) / .62;
+      if (u < .12 || u > .78 || dist(s, d) > 1.25 * d.c.reach - (s.act.hook ? .3 : 0)) continue;
+      const second = this.mates(d).some(m => m.missT < 1.2 || m.beat), caught = Math.abs(u - .42) < .14 && this.rand() < (d.c.id === 'geonwoo' ? .8 : .4);
+      this.events.push({ k: 'block', by: d.i, on: s.i, caught, second });
+      if (caught) this.give(d);
+      else { const g = dist(s, HOOP) || 1; Object.assign(b, { mode: 'loose', x: s.x, y: 2.7, z: s.z, vx: (s.x - HOOP.x) / g * 4 + (this.rand() - .5) * 5, vy: 1.5, vz: (s.z - HOOP.z) / g * 4 + (this.rand() - .5) * 3, age: 0 }); }
+      return;
+    }
+  }
+
+  step(inputs: Input[]) {
+    this.events.length = 0; if (this.phase === 'over') return;
+    if (this.phase === 'dead') { this.dead -= DT; for (const p of this.p) this.move(p, noInput()); this.fly(); if (this.dead <= 0) { this.setup(); this.phase = 'live'; this.events.push({ k: 'start' }); } this.prev = inputs.map(i => ({ ...i })); return; }
+    this.warn -= DT; this.ball.age += DT;
+    for (const p of this.p) this.control(p, inputs[p.i], this.prev[p.i]);
+    this.prev = inputs.map(i => ({ ...i }));
+    for (const p of this.p) this.move(p, inputs[p.i]);
+    this.collide();
+    if (this.ball.mode === 'shot' && this.ball.t < .12) this.tryBlock();
+    this.fly();
+    const c = this.carrier;
+    if (c && Math.hypot(c.x - HOOP.x, c.z - HOOP.z) > ARC) this.needClear = false;
+    if (!this.golden) this.time = Math.max(0, this.time - DT);
+    if (this.phase === 'live' && this.ball.mode !== 'shot') {
+      this.clock -= DT;
+      if (this.clock <= 0 && !(c && c.act.k === 'shot')) { this.events.push({ k: 'violation' }); this.stop(this.off ? 0 : 1); }
+      if (this.time <= 0 && !this.golden && !(c && c.act.k === 'shot')) this.finish();
+    }
+  }
+  stop(next: 0 | 1) { this.next = next; this.phase = 'dead'; this.dead = 1.5; }
+  finish() {
+    if (this.score[0] === this.score[1]) { this.golden = true; this.events.push({ k: 'golden' }); return; }
+    this.phase = 'over'; this.events.push({ k: 'over' });
+  }
+  move(p: Player, inp: Input) {
+    const a = p.act, mine = this.carrier === p; let len = Math.hypot(inp.mx, inp.mz), mx = inp.mx, mz = inp.mz; if (len > 1) { mx /= len; mz /= len; len = 1; }
+    for (const k of ['hesT', 'quickT', 'cd', 'stealCd', 'helpT'] as const) p[k] = Math.max(0, p[k] - DT);
+    p.missT += DT; p.calm += DT; p.heat = Math.max(0, p.heat - .4 * DT); p.stamina = Math.min(100, p.stamina + 13 * DT);
+    if (p.calm > .5) p.balance = Math.min(100, p.balance + 24 * DT);
+    let sp = 5.5 * p.c.spd * (mine ? .92 : this.carrier && this.off !== p.team ? .89 : 1) * (p.hold ? .62 : 1), tx = mx * sp, tz = mz * sp, grip = 14;
+    a.t += DT; p.y = 0;
+    const burst = (v: number) => { tx = a.dx * v; tz = a.dz * v; grip = 40; };
+    switch (a.k) {
+      case 'drive': burst(8.2 * p.c.spd); break;
+      case 'cross': burst(7.6 * p.c.spd); break;
+      case 'spin': burst(7.4); break;
+      case 'power': burst(6.6); break;
+      case 'stepback': burst(6.4); break;
+      case 'shot': {
+        const up = .28, u = (a.t - up) / (a.dur - up); if (a.t > up) p.y = Math.max(0, 4 * (a.close ? .75 : .5) * u * (1 - u));
+        const d = dist(p, HOOP); if (a.close && d > .9) { tx = (HOOP.x - p.x) / d * 2.6; tz = (HOOP.z - p.z) / d * 2.6; } else tx = tz = 0; grip = 7;
+        if (!a.hit && mine && (a.t >= (a.close || a.switched ? a.end : .85) || !a.close && !a.held && a.t > .34)) this.release(p); break;
+      }
+      case 'block': { const u = (a.t - .08) / .62; p.y = u > 0 && u < 1 ? 4 * .85 * u * (1 - u) : 0; tx *= u > 0 && u < 1 ? .45 : .1; tz *= u > 0 && u < 1 ? .45 : .1; grip = 5; if (u >= 1 && !a.hit) { a.hit = true; p.missT = 0; } break; }
+      case 'steal': {
+        const c = this.carrier; tx *= .8; tz *= .8;
+        if (a.t > .1 && !a.hit) {
+          a.hit = true; let ok = false;
+          if (c && c.team !== p.team && dist(p, c) < 1.4 && c.y < .1) {
+            const ch = .15 * p.c.steal / c.c.handle + (c.heat > 1 ? .28 : 0) + (c.act.k === 'cross' ? .08 : 0) + (c.act.k === 'flub' || c.act.k === 'stop' ? .25 : 0);
+            ok = this.rand() < ch; if (ok) { c.act = newAct('stumble', .4); this.give(p); }
+          }
+          this.events.push({ k: 'steal', by: p.i, ok }); if (!ok) { a.k = 'stumble'; a.t = 0; a.dur = .45; }
+        } break;
+      }
+      case 'fall': tx = tz = 0; grip = 5; break;
+      case 'stumble': case 'flub': tx *= .15; tz *= .15; grip = 5; break;
+      case 'fake': case 'hes': case 'stop': case 'throw': tx *= .15; tz *= .15; grip = 12; break;
+    }
+    if (a.k !== 'none' && a.t >= a.dur) { p.act = newAct('none', 0); p.beat = false; p.chain = 0; }
+    const g = Math.min(1, grip * DT); p.vx += (tx - p.vx) * g; p.vz += (tz - p.vz) * g;
+    p.x = clamp(p.x + p.vx * DT, -W + .3, W - .3); p.z = clamp(p.z + p.vz * DT, .5, L - .3);
+    const c = this.carrier, look = p.act.k === 'shot' || p.act.k === 'fake' ? HOOP : c && c.team !== p.team && dist(p, c) < 4 ? c : Math.hypot(p.vx, p.vz) > .6 ? { x: p.x + p.vx, z: p.z + p.vz } : mine ? HOOP : c ?? this.ball;
+    const want = Math.atan2(look.x - p.x, look.z - p.z); let df = want - p.face; df = Math.atan2(Math.sin(df), Math.cos(df)); p.face += df * Math.min(1, 12 * DT);
+  }
+  collide() {
+    for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {
+      const a = this.p[i], b = this.p[j], d = dist(a, b), r = a.team === b.team ? .7 : .84;
+      if (d >= r || a.act.k === 'fall' || b.act.k === 'fall' || a.act.k === 'spin' || b.act.k === 'spin') continue;
+      const w = (p: Player) => p.c.power * (p.hold ? 2 : 1) * (p.act.k === 'power' ? 5 : p.act.k === 'stumble' ? .3 : 1), k = w(b) / (w(a) + w(b)), nx = d ? (a.x - b.x) / d : 1, nz = d ? (a.z - b.z) / d : 0, o = r - d;
+      a.x += nx * o * k; a.z += nz * o * k; b.x -= nx * o * (1 - k); b.z -= nz * o * (1 - k);
+    }
+  }
+  fly() {
+    const b = this.ball;
+    if (b.mode === 'held') { const p = this.p[b.by], s = Math.sin(p.face), c = Math.cos(p.face); b.x = p.x + s * .4 - c * .28; b.z = p.z + c * .4 + s * .28; b.y = p.act.k === 'shot' || p.act.k === 'fake' ? p.c.height + p.y : 1; return; }
+    b.t += DT;
+    if (b.mode === 'pass') {
+      const to = this.p[b.to], u = Math.min(1, b.t / b.T); b.x = b.sx + (to.x - b.sx) * u; b.z = b.sz + (to.z - b.sz) * u; b.y = b.sy + (1.3 - b.sy) * u + .5 * u * (1 - u);
+      for (const d of this.foes(this.p[b.by])) if (!b.tried.includes(d.i) && u > .12 && u < .92 && dist(d, b) < .75 && !['fall', 'stumble'].includes(d.act.k)) {
+        b.tried.push(d.i); if (this.rand() < .3 * d.c.steal) { this.events.push({ k: 'intercept', by: d.i }); this.give(d); return; }
+      }
+      if (u >= 1) { if (['fall', 'stumble'].includes(to.act.k)) { b.mode = 'loose'; b.vx = b.vz = 0; b.vy = 1; b.age = 0; } else { this.give(to); if (to.c.id === 'jio') to.quickT = .7; } }
+      return;
+    }
+    if (b.mode === 'shot') {
+      const u = Math.min(1, b.t / b.T), arc = 1.1 + b.T * 1.3; b.x = b.sx + (HOOP.x - b.sx) * u; b.z = b.sz + (HOOP.z - b.sz) * u; b.y = b.sy + (HOOP.y - b.sy) * u + 4 * arc * u * (1 - u);
+      if (u < 1) return;
+      const ang = Math.PI * (this.rand() * .9 + .05), v = 1.2 + this.rand() * 2.8;
+      Object.assign(b, { mode: 'loose', age: 0, vx: b.made ? 0 : Math.cos(ang) * v, vz: b.made ? 0 : Math.sin(ang) * v, vy: b.made ? -2 : 2.5 + this.rand() * 1.8 });
+      if (b.made) { const s = this.p[b.by]; this.score[s.team] += b.pts; this.events.push({ k: 'score', by: b.by, pts: b.pts }); if (this.golden || this.time <= 0 && this.score[0] !== this.score[1]) { this.phase = 'over'; this.events.push({ k: 'over' }); } else this.stop(s.team ? 0 : 1); }
+      else { this.clock = SHOT_CLOCK; this.events.push({ k: 'miss' }); }
+      return;
+    }
+    b.vy -= 9.8 * DT; b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
+    if (b.y < .12) { b.y = .12; if (b.vy < -1) this.events.push({ k: 'bounce' }); b.vy = Math.abs(b.vy) > .8 ? -b.vy * .6 : 0; b.vx *= .75; b.vz *= .75; }
+    if (Math.abs(b.x) > W - .2) { b.x = clamp(b.x, -W + .2, W - .2); b.vx *= -.5; } // 철망에 맞고 돌아온다
+    if (b.z < .3 || b.z > L - .2) { b.z = clamp(b.z, .3, L - .2); b.vz *= -.5; }
+    if (this.phase !== 'live' || b.age < .12) return;
+    let best: Player | null = null, bs = 1e9;
+    for (const p of this.p) {
+      if (['fall', 'stumble', 'flub'].includes(p.act.k)) continue;
+      const d = dist(p, b), air = p.act.k === 'block' && p.y > .1; if (d > (air ? .95 * p.c.board : .8) || b.y > p.c.height + .35 + p.y) continue;
+      const s = d / p.c.board - p.y * .5; if (s < bs) { bs = s; best = p; }
+    }
+    if (best) { this.events.push({ k: 'rebound', by: best.i }); this.give(best); }
+  }
+}

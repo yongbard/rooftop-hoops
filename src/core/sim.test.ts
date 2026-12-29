@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { ARC, HOOP, Sim, noInput, shotChance, type Ev, type Input } from './sim.ts';
+import { CHARS } from './chars.ts';
+
+const A = 0; // 공격 선수
+function live(team: [number[], number[]] = [[0, 1, 2], [3, 4, 5]], seed = 3) {
+  const s = new Sim(team, seed); s.next = 0; s.setup(); s.phase = 'live';
+  s.p.forEach((p, i) => { p.x = i < 3 ? -6 + i : 5 + (i - 3) * .9; p.z = 11; }); return s;
+}
+function run(s: Sim, sec: number, f: (t: number, i: Input[]) => void) { const ev: Ev[] = []; for (let n = 0; n < sec * 60; n++) { const i = s.p.map(noInput); f(n / 60, i); s.step(i); ev.push(...structuredClone(s.events)); } return ev; }
+const at = (s: Sim, i: number, x: number, z: number) => { s.p[i].x = x; s.p[i].z = z; };
+
+describe('슛과 블록', () => {
+  it('짧게 누르면 페이크, 길게 누르면 슛', () => {
+    const s = live(); at(s, A, 0, 6);
+    expect(run(s, .6, (t, i) => { i[A].shoot = t < .1; }).map(e => e.k)).toContain('fake');
+    const r = run(s, 1, (t, i) => { i[A].shoot = t < .62; }).find(e => e.k === 'release'); expect(r).toMatchObject({ q: 'good', contest: 'open' });
+  });
+  it('제때 뛰면 막고, 페이크에 뛰면 노마크가 된다', () => {
+    const s = live(); at(s, A, 0, 6); at(s, 3, 0, 4.9);
+    expect(run(s, 1, (t, i) => { i[A].shoot = t < .62; i[3].block = t > .3 && t < .4; }).some(e => e.k === 'block')).toBe(true);
+    const z = live(); at(z, A, 0, 6); at(z, 3, 0, 4.9);
+    const ev = run(z, 1.6, (t, i) => { i[A].shoot = t < .1 || t > .5 && t < 1.12; i[3].block = t > .1 && t < .2; });
+    expect(ev.some(e => e.k === 'block')).toBe(false); expect(ev.find(e => e.k === 'release')).toMatchObject({ contest: 'open' });
+  });
+  it('손을 바꾸면 첫 블록은 피하지만 두 번째 블록에 막힌다', () => {
+    for (const second of [false, true]) {
+      const s = live([[3, 1, 2], [0, 4, 5]]); at(s, A, 0, 3.6); at(s, 3, .9, 3.2); if (second) at(s, 4, -.7, 2.4);
+      const ev = run(s, 1.4, (t, i) => { i[A].shoot = t < 1; i[A].drive = t > .45 && t < .5; i[3].block = t > .3 && t < .4; i[4].block = second && t > .5 && t < .6; });
+      expect(ev.some(e => e.k === 'switch')).toBe(true); const b = ev.find(e => e.k === 'block');
+      if (second) expect(b).toMatchObject({ by: 4, second: true }); else expect(b).toBeUndefined();
+    }
+  });
+  it('노마크가 언제나 방해받은 슛보다 낫다', () => { for (const c of CHARS) for (const d of [1.5, 5, 7]) for (const q of ['good', 'ok', 'bad'] as const) { expect(shotChance(c, d, 'open', q)).toBeGreaterThan(shotChance(c, d, 'hand', q)); expect(shotChance(c, d, 'hand', q)).toBeGreaterThan(shotChance(c, d, 'tight', q)); } });
+});
+describe('심리전', () => {
+  const shake = (hold: boolean) => { const s = live(); at(s, A, 0, 9); at(s, 3, 0, 7.6); return run(s, 1.1, (t, i) => { i[A].mx = .7; i[A].mz = -.7; i[A].drive = t < .05 || t > .2 && t < .25 || t > .4 && t < .45; i[3].hold = hold; if (!hold) i[3].mx = 1; }).some(e => e.k === 'ankle'); };
+  it('따라가면 넘어가고 버티면 안 넘어간다', () => { expect(shake(false)).toBe(true); expect(shake(true)).toBe(false); });
+  it('도무진은 끝 박자에 이으면 이어지고, 이은 뒤 서두르면 굳는다', () => {
+    const f = (second: number) => { const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 9); return run(s, 1, (t, i) => { i[A].mx = 1; i[A].drive = t < .05 || t > .3 && t < .35 || t > second && t < second + .04; }).map(e => e.k); };
+    expect(f(.62).filter(k => k === 'chain').length).toBe(2); expect(f(.42)).toContain('flub');
+  });
+});
+describe('공수 교대와 시간', () => {
+  it('뺏은 뒤 3점선 밖에 나가야 쏠 수 있다', () => {
+    const s = live(); at(s, 3, 0, 5); s.give(s.p[3]); expect(s.needClear).toBe(true);
+    expect(run(s, .8, (t, i) => { i[3].shoot = t > .05; }).map(e => e.k)).toContain('mustclear'); expect(s.carrier).toBe(s.p[3]);
+    s.p[3].z = HOOP.z + ARC + .5; run(s, .1, () => {}); expect(s.needClear).toBe(false);
+  });
+  it('14초 안에 못 쏘면 공을 넘긴다', () => { const s = live(); expect(run(s, 14.2, () => {}).map(e => e.k)).toContain('violation'); expect(s.next).toBe(1); });
+  it('시간이 끝나도 날아가던 슛까지 본다', () => {
+    const s = live(); at(s, A, 0, 6); s.score = [0, 1]; s.time = .7; s.rand = () => 0; const ev = run(s, 3, (t, i) => { i[A].shoot = t < .62; });
+    expect(ev.map(e => e.k)).toContain('score'); expect(s.score[0]).toBe(2); expect(s.phase).toBe('over');
+  });
+  it('동점이면 먼저 넣을 때까지 간다', () => { const s = live(); s.time = .1; run(s, .3, () => {}); expect(s.golden).toBe(true); expect(s.phase).toBe('live'); });
+});

@@ -1,0 +1,124 @@
+import { ARC, DT, HOOP, L, RELEASE, W, clamp, dist, noInput, rng, shotChance, type Input, type Player, type Sim } from './sim.ts';
+
+interface Mind { think: number; plan: 'none' | 'shot' | 'fake' | 'drive'; pt: number; until: number; dx: number; dz: number; crosses: number; spot: { x: number; z: number }; spotT: number; seen: number; jumpAt: number; passTo: number; hold: number; low: number }
+const SPOTS = [{ x: 0, z: 9 }, { x: -5.2, z: 7 }, { x: 5.2, z: 7 }, { x: -6.7, z: 2.4 }, { x: 6.7, z: 2.4 }, { x: -2.4, z: 3.4 }, { x: 2.4, z: 3.4 }];
+export class Ai {
+  mind: Mind[]; rand: () => number; mark = [3, 4, 5, 0, 1, 2]; markT = 0; shotNo = [0, 0, 0, 0, 0, 0]; wasShot = [false, false, false, false, false, false];
+  /** 팀마다 페이크를 얼마나 쓰는지. 많이 쓰면 상대가 참기 시작한다 */
+  fakeRate = [.4, .4];
+  constructor(public s: Sim, seed: number, public human = -1) {
+    this.rand = rng(seed);
+    this.mind = s.p.map(() => ({ think: 0, plan: 'none', pt: 0, until: 0, dx: 0, dz: 0, crosses: 0, spot: SPOTS[0], spotT: 0, seen: 0, jumpAt: -1, passTo: -1, hold: 0, low: .5 }));
+  }
+  observe() {
+    const s = this.s;
+    for (const e of s.events) { if (e.k === 'fake') this.fakeRate[s.p[e.by].team] += (1 - this.fakeRate[s.p[e.by].team]) * .22; if (e.k === 'release') this.fakeRate[s.p[e.by].team] *= .86; }
+    for (const p of s.p) { const sh = p.act.k === 'shot'; if (sh && !this.wasShot[p.i]) this.shotNo[p.i]++; this.wasShot[p.i] = sh; }
+    if ((this.markT -= DT) <= 0) { this.markT = .5; this.assign(); }
+  }
+  assign() {
+    const s = this.s;
+    for (const t of [0, 1]) {
+      const d = s.p.filter(p => p.team === t), o = s.p.filter(p => p.team !== t); let best = 1e9, pick = [0, 1, 2];
+      for (const m of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) { const c = m.reduce((a, j, i) => a + dist(d[i], o[j]) * (d[i].i === this.human ? 1.6 : 1) - (this.mark[d[i].i] === o[j].i ? .8 : 0), 0); if (c < best) { best = c; pick = m; } }
+      d.forEach((p, i) => this.mark[p.i] = o[pick[i]].i);
+    }
+  }
+  go(p: Player, inp: Input, x: number, z: number, slow = .5) { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < .12) return; const k = Math.min(1, d / slow); inp.mx = dx / d * k; inp.mz = dz / d * k; }
+  input(i: number): Input {
+    const s = this.s, p = s.p[i], b = s.ball, inp = noInput(); if (s.phase !== 'live') return inp;
+    if (s.carrier === p) this.attack(p, inp);
+    else if (b.mode === 'loose' || b.mode === 'shot') this.chase(p, inp);
+    else if (s.off === p.team) this.space(p, inp);
+    else this.defend(p, inp);
+    return inp;
+  }
+  near(p: Player) { return Math.min(...this.s.foes(p).filter(f => !['fall', 'stumble'].includes(f.act.k) && !f.beat && !(f.act.k === 'block' && f.act.t > .3)).map(f => dist(f, p)), 9); }
+  value(p: Player, gap: number) { const d = dist(p, HOOP); return shotChance(p.c, d, gap < .98 ? 'tight' : gap < 1.6 ? 'hand' : 'open', d < 2.6 ? 'good' : 'ok') * (d > ARC ? 3 : 2) * (d < 2.6 ? 1.05 : 1); }
+  lane(a: Player, b: Player) { // 패스길에 가장 가까운 상대까지의 거리
+    const dx = b.x - a.x, dz = b.z - a.z, n = dx * dx + dz * dz || 1;
+    return Math.min(...this.s.foes(a).map(f => { const u = clamp(((f.x - a.x) * dx + (f.z - a.z) * dz) / n, .1, .92); return Math.hypot(a.x + dx * u - f.x, a.z + dz * u - f.z); }));
+  }
+  attack(p: Player, inp: Input) {
+    const s = this.s, m = this.mind[p.i], a = p.act, r = this.rand; m.pt += DT;
+    if (m.plan === 'drive' && m.pt > .1 && !s.needClear) { const d = dist(p, HOOP), gap = this.near(p); if (d < 2.4 && gap > .9 || gap > 1.7 && m.pt > .3 && this.value(p, gap) > 1.1) { this.plan(p, 'shot', d < 2.6 ? 1 : RELEASE + (r() + r() - 1) * .17); return; } }
+    if (m.plan === 'shot') {
+      inp.shoot = m.pt < m.until || a.close;
+      if (a.k !== 'shot' && m.pt > .1) { m.plan = 'none'; inp.shoot = false; }
+      if (a.k === 'shot' && a.close && p.c.id === 'ideun' && !a.switched && a.t > .42 && s.foes(p).some(f => f.act.k === 'block' && dist(f, p) < 1.7)) inp.drive = r() < .3;
+      return;
+    }
+    if (m.plan === 'fake') { inp.shoot = m.pt < .1; if (m.pt > .5) { m.plan = 'none'; m.think = 0; } return; }
+    if (m.plan === 'drive') {
+      inp.mx = m.dx; inp.mz = m.dz; inp.drive = m.pt < .05;
+      if (m.pt > .27 && m.crosses > 0 && (a.k === 'drive' || a.k === 'cross')) { m.crosses--; const d = dist(p, HOOP) || 1, hx = (HOOP.x - p.x) / d, hz = (HOOP.z - p.z) / d, side = Math.sign(m.dx * hz - m.dz * hx) || 1; m.dx = hx * .5 - hz * side * .85; m.dz = hz * .5 + hx * side * .85; m.pt = 0; inp.drive = false; m.until = .4; }
+      if (m.pt > m.until) { m.plan = 'none'; m.think = 0; } return;
+    }
+    if (s.needClear) { this.go(p, inp, p.x * .8, 9); if (this.near(p) < 1.3 && (m.think -= DT) < 0) { m.think = .7; const t = s.mates(p).find(q => dist(q, HOOP) > ARC && this.lane(p, q) > 1); if (t) this.passTo(p, t, inp); } return; }
+    // 생각하는 사이에는 골대 쪽을 보며 천천히 움직인다
+    const d = dist(p, HOOP), gap = this.near(p); this.go(p, inp, p.x * .97, Math.max(6, p.z - .4)); inp.mx *= .4; inp.mz *= .4;
+    if ((m.think -= DT) > 0 || a.k !== 'none') return; m.think = .16 + r() * .24;
+    const want = s.clock > 9 ? 1.18 : s.clock > 5 ? 1 : s.clock > 2.5 ? .75 : .2, own = this.value(p, gap);
+    if (own > want || d < 1.9 && own > .7) {
+      const wary = s.foes(p).some(f => f.y < .05 && dist(f, p) < 2 && f.act.k === 'none');
+      if (wary && s.clock > 2 && r() < .38) this.plan(p, 'fake', 0); else this.plan(p, 'shot', d < 2.6 ? 1 : RELEASE + (r() + r() - 1) * .17 - (p.quickT > 0 ? .1 : 0)); return;
+    }
+    let best: Player | null = null, bv = own + .12;
+    for (const q of s.mates(p)) { const ln = this.lane(p, q); let v = this.value(q, this.near(q)) - (ln < .75 ? .55 : ln < 1.2 ? .15 : 0); if (q.helpT > 0) v += .8; if (v > bv && dist(p, q) > 1.5) { bv = v; best = q; } }
+    if (best && r() < .55) { this.passTo(p, best, inp); return; }
+    if (p.cd <= 0 && gap < 2 && r() < .3 && p.c.skill !== 'stop' && (p.c.skill !== 'hook' || d < 4.5)) { inp.skill = true; if (p.c.skill === 'hook') this.plan(p, 'shot', 1); else m.think = .3; return; }
+    if (gap < 2 && r() < .2 && d < 7.6) { this.plan(p, 'fake', 0); return; }
+    if (p.stamina > 45 && r() < .6) {
+      const hx = (HOOP.x - p.x) / d, hz = (HOOP.z - p.z) / d, side = r() < .5 ? 1 : -1; this.plan(p, 'drive', .42); m.dx = hx * .8 + hz * side * .6; m.dz = hz * .8 - hx * side * .6;
+      m.crosses = gap < 2.4 ? (r() < p.c.handle * .5 ? 1 : 0) + (r() < p.c.handle * .35 ? 1 : 0) : 0;
+    }
+  }
+  passTo(p: Player, q: Player, inp: Input) { const d = dist(p, q) || 1; inp.mx = (q.x - p.x) / d; inp.mz = (q.z - p.z) / d; inp.pass = true; }
+  plan(p: Player, k: Mind['plan'], until: number) { const m = this.mind[p.i]; m.plan = k; m.pt = 0; m.until = until; m.crosses = 0; }
+  space(p: Player, inp: Input) {
+    const m = this.mind[p.i], c = this.s.carrier ?? this.s.p[this.s.ball.to]; m.plan = 'none'; m.think = Math.min(m.think, .15);
+    if (this.s.ball.mode === 'pass' && this.s.ball.to === p.i) return;
+    if ((m.spotT -= DT) <= 0) {
+      m.spotT = 1.6 + this.rand() * 2; const big = p.c.three < .8, mate = this.s.mates(p).find(q => q !== c);
+      m.spot = SPOTS.map(q => ({ q, v: Math.min(4, dist(q, c)) + (mate ? Math.min(3.5, dist(q, mate)) : 0) + (big === dist(q, HOOP) < 4 ? 1.6 : 0) - dist(q, p) * .15 + this.rand() * 1.5 })).sort((x, y) => y.v - x.v)[0].q;
+    }
+    this.go(p, inp, m.spot.x, m.spot.z);
+  }
+  chase(p: Player, inp: Input) {
+    const s = this.s, b = s.ball, m = this.mind[p.i]; m.plan = 'none'; const shot = b.mode === 'shot';
+    const tx = shot ? HOOP.x + (p.x > 0 ? .9 : -.9) : b.x + b.vx * .35, tz = shot ? HOOP.z + 1.4 : b.z + b.vz * .35, order = s.p.filter(q => q.team === p.team).sort((q, w) => dist(q, { x: tx, z: tz }) - dist(w, { x: tx, z: tz })).indexOf(p);
+    if (order === 2 && (shot || dist(p, b) > 2.5)) { this.go(p, inp, clamp(p.x, -4, 4), 6.5); return; }
+    this.go(p, inp, clamp(tx, -W, W), clamp(tz, .6, L), .2);
+    if (!shot && b.y > 2.1 && b.y < 3.1 && b.vy < 1 && dist(p, b) < 1.1 && this.rand() < .2) inp.block = true;
+  }
+  defend(p: Player, inp: Input) {
+    const s = this.s, m = this.mind[p.i], c = s.carrier ?? s.p[s.ball.to], man = s.p[this.mark[p.i]], r = this.rand; m.plan = 'none'; m.hold -= DT;
+    const toHoop = (q: { x: number; z: number }, g: number) => { const d = dist(q, HOOP) || 1, k = Math.min(1, g / d); return { x: q.x + (HOOP.x - q.x) * k, z: q.z + (HOOP.z - q.z) * k }; };
+    const lead = s.mates(p).concat(p).find(q => this.mark[q.i] === c.i)!, sh = c.act.k === 'shot' || c.act.k === 'fake';
+    const lost = lead !== p && (lead.beat || lead.missT < .7 || ['block', 'fall', 'stumble'].includes(lead.act.k) || dist(lead, c) > 2.6 && dist(c, HOOP) < 5), called = s.mates(p).some(q => q.helpT > 0);
+    const helper = lead !== p && s.mates(lead).filter(q => q.i !== this.human).sort((q, w) => dist(q, c) - dist(w, c))[0] === p;
+    if (helper && (lost || called && dist(c, HOOP) < 7.5)) { // 두 번째로 막으러 간다
+      const t = toHoop(c, called && !lost ? 1.5 : .95); this.go(p, inp, t.x, t.z, .25);
+      if (c.act.k === 'shot' && dist(p, c) < 1.45 * p.c.reach) {
+        if (m.seen !== this.shotNo[c.i]) { m.seen = this.shotNo[c.i]; m.jumpAt = called ? .34 + r() * .12 : .42 + r() * .28; }
+        if (c.act.t > m.jumpAt + (c.act.switched ? c.act.end - RELEASE : 0)) inp.block = true;
+      } return;
+    }
+    if (man === c) {
+      const d = dist(p, c), t = toHoop(c, dist(c, HOOP) > 8 ? 1.9 : 1.2); this.go(p, inp, t.x + c.vx * .1, t.z + c.vz * .1, .3);
+      if (m.hold < -.6 && d < 2.1 && r() < .02) m.hold = .5 + r() * .6; inp.hold = m.hold > 0 && d < 2.1;
+      if (sh && d < 1.9) {
+        if (m.seen !== this.shotNo[c.i]) { // 슛 동작을 처음 봤다: 속아서 바로 뛸지, 발이 뜨는 것을 보고 뛸지
+          m.seen = this.shotNo[c.i]; const bite = clamp(.62 - this.fakeRate[c.team] * .85, .08, .5); m.jumpAt = r() < bite ? .1 + r() * .12 : .4 + r() * .4;
+        }
+        if (c.act.t > m.jumpAt && (c.act.k === 'shot' || c.act.t < .28)) inp.block = true;
+      } else if (d < 1.35 && r() < (c.heat > 1 || c.act.k === 'flub' ? 1.6 : .22) * DT) inp.steal = true;
+      return;
+    }
+    // 공 없는 상대: 공과 골대 쪽으로 조금 당겨 선다. 동료가 도우러 갔으면 더 위험한 쪽을 맡는다
+    let q = man; const helping = lead !== p && !helper && (called || lead.missT < .7); if (helping) q = s.mates(c).sort((x, y) => dist(x, HOOP) - dist(y, HOOP))[0];
+    const t = toHoop(q, 1.3), k = helping ? .3 : .16; this.go(p, inp, t.x + (c.x - t.x) * k, t.z + (c.z - t.z) * k);
+  }
+}
+/** 사람 없이 한 경기 */
+export function autoPlay(sim: Sim, seed: number, each?: (s: Sim) => void) { const ai = new Ai(sim, seed); let n = 0; while (sim.phase !== 'over' && n++ < 60 * 600) { ai.observe(); const inp = sim.p.map(p => ai.input(p.i)); sim.step(inp); each?.(sim); } return n; }
