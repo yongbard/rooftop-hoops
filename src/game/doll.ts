@@ -2,6 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Char } from '../core/chars.ts';
+import { SHEET } from '../core/sheet.ts';
 import { HOOP, clamp, dist, type Player, type Sim } from '../core/sim.ts';
 
 const ramp = new T.DataTexture(new Uint8Array([135, 135, 255, 255]), 4, 1, T.RedFormat); ramp.minFilter = ramp.magFilter = T.NearestFilter; ramp.needsUpdate = true;
@@ -30,7 +31,7 @@ export class Doll {
   root = new T.Group(); shadow: T.Mesh; ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>; ballAt = V(); dunk = false; cheer = 0;
   private mix: T.AnimationMixer; private act = {} as Record<Name, T.AnimationAction>; private bone: Record<string, T.Object3D> = {}; private arms: Arm[]; private k: number; private mats: Record<string, T.Material> = {}; private glow = 0; private aura = new T.Group();
   private side = -1; private raw: [T.Object3D, T.Quaternion][] = []; private lastCross = -1; private ph = 0; private lean = 0; private roll = 0; private hipYaw = 0;
-  constructor(c: Char, team: number) {
+  constructor(public c: Char, team: number) {
     const girl = !!c.girl, m = clone(body[girl ? 'f' : 'm']); this.root.add(m); const k = this.k = c.height / (girl ? 1.72 : 1.84), wide = .9 + c.power * .1; m.scale.set(k * wide, k, k * wide);
     const col: Record<string, number> = { skin: c.skin, jersey: team ? 0x33364f : 0xfdf3dc, shorts: team ? 0xf0683a : 0x1fa79a, shoe: c.color, sock: team ? 0x33364f : 0xffffff, hair: c.hair, eyes: 0x1b1420 };
     const hair = { seoyoon: ['Hair_SimpleParted'], mujin: ['Hair_Buzzed'], jio: ['Hair_SimpleParted'], ideun: ['Hair_Buzzed'], ihyeon: ['Hair_Buzzed'], geonwoo: ['Hair_Buzzed', 'Hair_Beard'], haram: ['Hair_SimpleParted'], baroun: ['Hair_SimpleParted'], taeo: ['Hair_Buzzed'], doha: ['Hair_Buzzed'], baeksan: ['Hair_Buzzed', 'Hair_Beard'], haeon: ['Hair_Long'] }[c.id] ?? [], mats = this.mats;
@@ -47,6 +48,12 @@ export class Doll {
     if (c.id === 'doha') { const b = mesh(new T.SphereGeometry(.122, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), cm, 0, .165, -.005); b.scale.set(.92, .95, 1.12); const r = mesh(new T.TorusGeometry(.112, .02, 6, 24), cm, 0, .17, -.005); r.scale.set(.92, 1.12, 1); r.rotation.x = Math.PI / 2; H.add(b, r); }
     if (c.id === 'baeksan') H.add(mesh(new T.IcosahedronGeometry(.055, 2), hm, 0, .236, -.05), mesh(new T.TorusGeometry(.034, .012, 6, 12), toon(0x46546e), 0, .205, -.04));
     if (c.id === 'jio' || c.id === 'geonwoo') { const b = mesh(new T.TorusGeometry(.088, .012, 6, 24), cm, 0, .152, .012); b.scale.set(1, 1.2, 1.8); b.rotation.x = Math.PI / 2 - .12; H.add(b); }
+    // 보호대·토시·등번호: 가만히 선 자세에서 뼈에 붙인다
+    const S = SHEET[c.id], at = (n: string) => this.bone[n].getWorldPosition(V()), band = (a: string, b: string, from: number, to: number, r: number) => { const A = at(a), B = at(b), L = A.distanceTo(B), g = new T.Mesh(new T.CylinderGeometry(r * .92 * k, r * k, L * (to - from), 12, 1, true), cm); g.position.copy(A).lerp(B, (from + to) / 2); g.quaternion.setFromUnitVectors(UP, A.clone().sub(B).normalize()); g.castShadow = true; this.root.add(g); g.updateMatrixWorld(true); this.bone[a].attach(g); };
+    const has = (g: string, s: string) => S.gear.includes(g + s as never) || S.gear.includes(g + 's' as never); this.root.updateWorldMatrix(true, true);
+    for (const [s, e] of [['L', '_l'], ['R', '_r']]) { const thin = girl ? .85 : 1; if (has('sleeve', s)) { band('lowerarm' + e, 'hand' + e, .02, .9, .056 * thin); band('upperarm' + e, 'lowerarm' + e, .6, 1, .066 * thin); } if (has('wrist', '')) band('lowerarm' + e, 'hand' + e, .78, .95, .046 * thin); if (has('elbow', '')) band('lowerarm' + e, 'hand' + e, -.06, .2, .064 * thin); if (has('knee', s)) band('calf' + e, 'foot' + e, -.09, .14, .084 * thin); if (has('sock', '')) band('calf' + e, 'foot' + e, .14, .88, .076 * thin); }
+    const no = document.createElement('canvas'), ng = no.getContext('2d')!; no.width = no.height = 128; ng.font = '900 92px system-ui,sans-serif'; ng.textAlign = 'center'; ng.textBaseline = 'middle'; ng.lineWidth = 12; ng.strokeStyle = team ? '#33364f' : '#fdf3dc'; ng.fillStyle = team ? '#ff9a70' : '#1b7f74'; ng.strokeText(String(S.num), 64, 68); ng.fillText(String(S.num), 64, 68);
+    const nt = new T.CanvasTexture(no); nt.colorSpace = T.SRGBColorSpace; const nm = new T.MeshBasicMaterial({ map: nt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }); nm.userData.outlineParameters = { visible: false }; const back = mesh(new T.PlaneGeometry(.25 * k, .25 * k), nm); back.position.copy(at('spine_03')); back.position.y += .02 * k; back.position.z -= (girl ? .14 : .19) * k; back.rotation.y = Math.PI; this.root.add(back); back.updateMatrixWorld(true); this.bone.spine_03.attach(back);
     H.traverse(o => o.castShadow = true); for (const s of ['hand_l', 'hand_r']) this.bone[s].scale.setScalar(1.12);
     this.arms = [-1, 1].map(s => { const e = s < 0 ? '_r' : '_l'; return { up: this.bone['upperarm' + e], lo: this.bone['lowerarm' + e], hand: this.bone['hand' + e], s, w: 0, t: V() }; });
     this.mix = new T.AnimationMixer(m); for (const n of [...LOOPS, ...POSES]) { const a = this.act[n] = this.mix.clipAction(clips[n]); a.play(); a.weight = n === 'Idle_Loop' ? 1 : 0; if (POSES.includes(n as never)) a.timeScale = 0; else a.time = Math.random() * a.getClip().duration; }
@@ -80,8 +87,8 @@ export class Doll {
     this.hipYaw += ((pose ? 0 : clamp(rel, -1.2, 1.2)) - this.hipYaw) * (1 - Math.exp(-dt * 12)); const dir = back ? -1 : 1, legs = 1 / this.k;
     this.act.Jog_Fwd_Loop.timeScale = dir * clamp(sp / 3.6, .5, 1.5) * legs; this.act.Sprint_Loop.timeScale = dir * clamp(sp / 6, .7, 1.4) * legs; this.act.Crouch_Fwd_Loop.timeScale = dir * clamp(sp / 1.7, .6, 2.6) * legs; for (const [b, q] of this.raw) b.quaternion.copy(q); this.mix.update(dt); for (const [b, q] of this.raw) q.copy(b.quaternion); // 믹서는 값이 안 바뀐 뼈를 다시 쓰지 않아서, 아래에서 더 돌린 것을 먼저 되돌린다
     // 기울기: 돌파는 앞으로, 방향 전환은 옆으로
-    const drive = ['drive', 'power', 'cross'].includes(k), wantLean = drive ? .38 : k === 'hes' || k === 'stop' ? -.12 : k === 'stepback' ? -.2 : k === 'steal' ? .4 : ball && k === 'none' ? .16 : low ? .12 : 0, side = k === 'cross' ? Math.sin(Math.atan2(a.dx, a.dz) - rootY) * .42 : k === 'stumble' || k === 'flub' ? Math.sin(a.t * 14) * .3 : 0; this.lean += (wantLean - this.lean) * (1 - Math.exp(-dt * 12)); this.roll += (side - this.roll) * (1 - Math.exp(-dt * 14));
-    this.root.updateWorldMatrix(true, true); const fw = L(0, 0, 1).sub(this.root.position), rt = L(1, 0, 0).sub(this.root.position), spinA = k === 'spin' ? a.t / a.dur * Math.PI * 2 : 0;
+    const drive = ['drive', 'power', 'cross', 'seal'].includes(k), wantLean = drive ? .38 : k === 'hes' || k === 'stop' ? -.12 : k === 'stepback' ? -.2 : k === 'steal' ? .4 : ball && k === 'none' ? .16 : low ? .12 : 0, side = k === 'cross' ? Math.sin(Math.atan2(a.dx, a.dz) - rootY) * .42 : k === 'stumble' || k === 'flub' ? Math.sin(a.t * 14) * .3 : 0; this.lean += (wantLean - this.lean) * (1 - Math.exp(-dt * 12)); this.roll += (side - this.roll) * (1 - Math.exp(-dt * 14));
+    this.root.updateWorldMatrix(true, true); const fw = L(0, 0, 1).sub(this.root.position), rt = L(1, 0, 0).sub(this.root.position), spinA = k === 'spin' ? a.t / a.dur * Math.PI * 2 : k === 'seal' ? Math.PI * Math.min(1, a.t * 6, (a.dur - a.t) * 6) : 0;
     if (spinA) { this.root.rotation.y = rootY + spinA; this.root.updateWorldMatrix(true, true); }
     turn(this.bone.pelvis, q1.setFromAxisAngle(UP, this.hipYaw)); turn(this.bone.pelvis, q1.setFromAxisAngle(fw, -this.roll)); this.bone.pelvis.updateWorldMatrix(false, true);
     turn(this.bone.spine_01, q1.setFromAxisAngle(UP, -this.hipYaw * .6)); turn(this.bone.spine_01, q1.setFromAxisAngle(rt, this.lean)); this.bone.spine_01.updateWorldMatrix(false, true); turn(this.bone.spine_03, q1.setFromAxisAngle(UP, -this.hipYaw * .4)); turn(this.bone.neck_01, q1.setFromAxisAngle(rt, -this.lean * .6)); this.bone.spine_03.updateWorldMatrix(false, true);

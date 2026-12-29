@@ -49,11 +49,15 @@ export class View {
   }
   players(sim: Sim, me: number) {
     for (const d of this.dolls) this.scene.remove(d.root, d.shadow, d.ring); this.dolls = sim.p.map(p => new Doll(p.c, p.team));
-    this.dolls.forEach((d, i) => { this.scene.add(d.root, d.shadow, d.ring); if (i === me) { d.ring.material.color.set(0xffe45c); d.ring.material.opacity = 1; } });
+    this.dolls.forEach((d, i) => { this.scene.add(d.root, d.shadow, d.ring); if (i === me) { d.ring.material.color.set(0xffe45c); d.ring.material.opacity = 1; } }); if (this.star) for (const d of this.dolls) d.root.visible = d.shadow.visible = d.ring.visible = false;
   }
+  /** 선수 보기: 한 명만 세우고 천천히 돌린다 */
+  private star: Doll | null = null; private starT = 0;
+  show(c: Sim['p'][0]['c'] | null) { if (this.star) this.scene.remove(this.star.root, this.star.shadow); this.star = c ? new Doll(c, 0) : null; this.starT = 0; if (this.star) this.scene.add(this.star.root, this.star.shadow); for (const d of this.dolls) d.root.visible = d.shadow.visible = d.ring.visible = !c; this.ball.visible = this.ballShadow.visible = !c; }
+  private showing(sim: Sim, dt: number) { const p = { ...sim.p[0], x: 0, y: 0, z: 7, vx: 0, vz: 0, hold: false, ultT: 0, act: { ...sim.p[0].act, k: 'none' as const }, c: this.star!.c, face: .4 + (this.starT += dt) * .8 }; this.star!.update(p, false, dt, { carrier: null, ball: { ...sim.ball, mode: 'held', x: 99 } } as unknown as Sim); const tall = this.w < this.h; this.cam.position.set(tall ? 0 : 1.6, 1.4, tall ? 10.4 : 11.1); this.cam.lookAt(tall ? 0 : 1.6, tall ? .15 : 1.02, 7); this.r.clear(); this.fx.render(this.scene, this.cam); }
   swish() { this.netT = .4; } bump(n: number) { this.shake = n; }
   draw(sim: Sim, me: number, dt: number) {
-    this.size();
+    this.size(); if (this.star) return this.showing(sim, dt);
     const b = sim.ball, c = sim.carrier; sim.p.forEach((p, i) => this.dolls[i].update(p, c === p, dt, sim));
     const mine = this.dolls[me], p = sim.p[me]; if (mine) { const glow = p.c.id === 'mujin' && ['drive', 'cross', 'fake', 'stop'].includes(p.act.k) && p.act.dur - p.act.t < linkWindow(p) && (p.chain < 3 || p.ultT > 0); if (glow) mine.ring.scale.setScalar(1.35); mine.ring.material.color.set(glow ? 0xffffff : 0xffe45c); }
     // 손에서 떠나거나 손으로 들어올 때 공이 튀지 않게 어긋난 만큼을 짧게 줄여 간다

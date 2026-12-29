@@ -20,10 +20,11 @@
   <div id="btns"><button></button><button></button><button></button><button></button><button id="ult"></button></div>
 </div>
 <main id="menu">
-  <header><h1>옥상 농구</h1><p>속이고, 참고, 둘이서 막는다. <span id="rec"></span></p></header>
+  <header><h1>옥상 농구</h1><p>속이고, 참고, 둘이서 막는다. <span id="rec"></span></p><div class="top"><button id="learn" disabled>배우기</button><button id="snd"></button></div></header>
   <section id="cards" role="radiogroup" aria-label="선수 고르기"></section>
-  <section id="info"><p id="tip"></p><div class="row"><button id="learn" disabled>배우기</button><button id="snd"></button><button id="grow">재능</button><button id="free" disabled>연습 경기</button><button id="go" class="main" disabled>불러오는 중</button></div></section>
+  <section id="info"><p id="tip"></p><div class="row"><button id="info2">선수 보기</button><button id="grow">재능</button><button id="free" disabled>연습 경기</button><button id="go" class="main" disabled>불러오는 중</button></div></section>
 </main>
+<div id="who" hidden><div id="wbody"></div><div class="row"><button id="wprev">이전</button><button id="wnext">다음</button><button id="wok" class="main">이 선수로</button></div></div>
 <div id="panel" class="sheet" hidden><div><h2 id="ptitle"></h2><div id="pbody"></div><div class="row"><button id="pb"></button><button id="pa" class="main"></button></div></div></div>
 <script type="module" src="/main.ts"></script>
 </body>

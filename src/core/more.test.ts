@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHARS, TALENTS, grow } from './chars.ts';
 import { LADDER, lineup } from './ladder.ts';
+import { SHEET } from './sheet.ts';
 import { earn, left, readSave } from './save.ts';
 import { Sim, noInput, type Ev, type Input } from './sim.ts';
 
@@ -31,4 +32,11 @@ describe('재능, 도장, 저장', () => {
   it('상대 팀은 늘 서로 다른 세 명이고 내 선수와 겹치지 않는다', () => { for (const t of LADDER) for (const c of CHARS) { const l = lineup(t, c.id); expect(l).not.toContain(-1); expect(new Set(l).size).toBe(3); expect(l).not.toContain(ix(c.id)); } });
   it('깨진 저장과 옛 저장을 읽는다', () => { expect(readSave('{{').step).toBe(0); expect(readSave('null').char).toBe(0); expect(readSave('{"char":3,"win":2,"lose":1,"seen":true}')).toMatchObject({ char: 3, win: 2, step: 0 }); expect(readSave('{"char":99,"step":-4,"grown":{"jio":{"got":2,"t":[3,3,"x"]}}}')).toMatchObject({ char: 11, step: 0, grown: { jio: { got: 2, t: [0, 0, 0, 0, 0, 0] } } }); });
   it('점수는 끝까지 모으면 더 안 쌓인다', () => { const s = readSave(null); expect(earn(s, 'jio', 3)).toBe(3); expect(left(s, 'jio')).toBe(3); expect(earn(s, 'jio', 99)).toBe(TALENTS.length * 3 - 3); });
+});
+describe('선수 설정', () => {
+  it('열두 명 모두 설정이 있고 번호, 기술, 특성, 궁극기가 안 겹친다', () => { for (const f of [(c: typeof CHARS[0]) => String(SHEET[c.id].num), (c: typeof CHARS[0]) => c.skill, (c: typeof CHARS[0]) => c.skillName, (c: typeof CHARS[0]) => SHEET[c.id].trait[0], (c: typeof CHARS[0]) => c.ult, (c: typeof CHARS[0]) => SHEET[c.id].look]) expect(new Set(CHARS.map(f)).size).toBe(12); });
+  it('건네고 막기: 공이 나가고 그 자리에서 벽이 된다', () => { const s = live('doha'); at(s, 0, 0, 8); at(s, 1, 3, 8); const ev = run(s, .2, (t, i) => { i[0].skill = t < .05; }); expect(ev.map(e => e.k)).toEqual(expect.arrayContaining(['pass', 'screen'])); expect(s.p[0].act.k).toBe('screen'); });
+  it('높이 쏘기: 바짝 붙은 수비도 방해를 덜 준다', () => { const s = live('haeon'); at(s, 0, 0, 7); at(s, 3, 0, 6.2); expect(run(s, 1, (t, i) => { i[0].skill = t < .05; i[0].shoot = t > .02 && t < .62; }).find(e => e.k === 'release')).toMatchObject({ contest: 'hand' }); });
+  it('등지고 밀기: 앞의 수비를 밀고 나아간다', () => { const s = live('baeksan'); at(s, 0, 0, 6); at(s, 3, 0, 5); run(s, .8, (t, i) => { i[0].skill = t < .05; }); expect(s.p[0].z).toBeLessThan(4.6); expect(s.p[3].z).toBeLessThan(4.6); });
+  it('신바람: 흔들면 체력이 찬다', () => { const s = live('seoyoon'); s.p[0].stamina = 20; s.p[3].balance = 10; s.hurt(s.p[3], s.p[0], 30); expect(s.p[0].stamina).toBe(100); });
 });
