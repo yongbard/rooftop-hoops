@@ -24,7 +24,7 @@ describe('궁극기', () => {
 describe('새 선수', () => {
   it('문태오는 뺏은 공을 바로 쏠 수 있고 리바운드는 아니다', () => { const s = live('jio', 'taeo'); s.give(s.p[3], true); expect(s.needClear).toBe(false); const z = live('jio', 'taeo'); z.give(z.p[3]); expect(z.needClear).toBe(true); });
   it('오하람이 딴 데를 본 뒤 준 패스는 안 끊긴다', () => { const cut = (trick: boolean) => { const s = live('haram'); s.rand = () => 0; at(s, 0, -3, 8); at(s, 1, 3, 8); at(s, 2, -7, 11); at(s, 3, 0, 8); return run(s, 1, (t, i) => { i[0].skill = trick && t < .05; i[0].mx = 1; i[0].pass = t > .1 && t < .15; }).some(e => e.k === 'intercept'); }; expect(cut(false)).toBe(true); expect(cut(true)).toBe(false); });
-  it('남도하의 벽에 부딪히면 멈칫하고, 버티면 괜찮다', () => { for (const hold of [false, true]) { const s = live('jio'); s.p[1].c = CHARS[ix('doha')]; at(s, 1, 0, 7); at(s, 3, -1.6, 7); let hit = false; run(s, .9, (t, i) => { i[1].skill = t < .05; i[3].mx = 1; i[3].hold = hold; hit ||= s.p[3].act.k === 'stumble'; }); expect(hit).toBe(!hold); } });
+  it('남도하의 벽에 부딪히면 멈칫하고, 버티면 괜찮다', () => { for (const hold of [false, true]) { const s = live('jio'); s.p[1].c = CHARS[ix('doha')]; at(s, 1, 0, 7); at(s, 3, -1.6, 7); let hit = false; run(s, .9, (t, i) => { i[1].skill2 = t < .05; i[3].mx = 1; i[3].hold = hold; hit ||= s.p[3].act.k === 'stumble'; }); expect(hit).toBe(!hold); } });
   it('배로운은 페이크를 세 번까지 쌓고 쏘면 비운다', () => { const s = live('baroun'); at(s, 0, 0, 7); run(s, 1.9, (t, i) => { i[0].shoot = t % .6 < .1; }); expect(s.p[0].pump).toBe(3); run(s, 1.4, (t, i) => { i[0].shoot = t > .5 && t < 1.12; }); expect(s.p[0].pump).toBe(0); });
 });
 describe('재능, 도장, 저장', () => {

@@ -2,6 +2,7 @@ import './style.css';
 import { CHARS, TALENTS, TALENT_MAX, grow, scale } from './core/chars.ts';
 import { LADDER, lineup } from './core/ladder.ts';
 import { BARS, SHEET, bar } from './core/sheet.ts';
+import { MOVES } from './core/moves.ts';
 import { Lesson, STEPS } from './core/lesson.ts';
 import { earn, left, readSave } from './core/save.ts';
 import { DT, Sim, type Ev } from './core/sim.ts';
@@ -41,10 +42,10 @@ function menu() { lesson = null; noteT = 0; playing = ctl.active = false; $('#me
 function cards() {
   $('#rec').textContent = save.win + save.lose ? `${save.win}승 ${save.lose}패` : ''; const box = $('#cards'), had = box.contains(document.activeElement);
   box.replaceChildren(...CHARS.map((c, i) => { const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(i === save.char)); b.style.setProperty('--c', '#' + c.color.toString(16).padStart(6, '0')); b.innerHTML = `<small>${c.pos} · ${Math.round(c.height * 100)}cm</small><strong>${c.name}</strong><small class="tag">${c.tag}</small><small>난이도 ${c.hard}</small>`; b.onclick = () => { save.char = i; store(); cards(); }; return b; }));
-  if (had) (box.children[save.char] as HTMLElement).focus(); const c = CHARS[save.char]; $('#tip').innerHTML = `<span>${c.tag}. </span>기술 ${c.skillName}, 특성 ${SHEET[c.id].trait[0]}, 궁극기 ${c.ult}`; const n = left(save, c.id); $('#grow').textContent = n ? `재능 +${n}` : '재능'; $('#go').textContent = `도장 깨기 ${save.step}/${LADDER.length}`;
+  if (had) (box.children[save.char] as HTMLElement).focus(); const c = CHARS[save.char]; $('#tip').innerHTML = `<span>${c.tag}. </span>기술 ${c.skillName}, ${MOVES[c.id].two.name}, ${MOVES[c.id].off.name}, ${MOVES[c.id].def.name}. 궁극기 ${c.ult}`; const n = left(save, c.id); $('#grow').textContent = n ? `재능 +${n}` : '재능'; $('#go').textContent = `도장 깨기 ${save.step}/${LADDER.length}`;
 }
 function panel(title: string, html: string, a: [string, () => void], b?: [string, () => void]) { $('#ptitle').textContent = title; $('#pbody').innerHTML = html; const x = $('#pa'), y = $('#pb'); const set = (el: HTMLElement, v?: [string, () => void]) => { el.hidden = !v; if (v) { el.textContent = v[0]; el.onclick = () => { $('#panel').hidden = true; v[1](); }; } }; set(x, a); set(y, b); $('#panel').hidden = false; x.focus({ preventScroll: true }); }
-const HOW = `<ul><li><b>슛</b> 짧게 누르면 페이크, 누르고 있다가 막대가 초록 칸에 올 때 떼면 슛</li><li><b>돌파</b> 달리는 중에 한 번 더 누르면 방향 전환. 상대 중심이 무너지면 넘어집니다</li><li><b>패스</b> 막대로 고른 쪽 동료에게. 공이 없을 때는 달라는 신호</li><li><b>블록</b> 상대 발이 뜨는 것을 보고. 페이크에 뛰면 뚫립니다</li><li><b>버티기</b> 누르고 있으면 느려지지만 안 흔들립니다</li><li><b>도움</b> 동료가 두 번째 블록을 준비합니다. 대신 한 명이 빕니다</li><li><b>궁극기</b> 노란 칸이 다 차면 쓸 수 있습니다. 득점, 블록, 흔들기, 스틸로 빨리 찹니다</li></ul><p>공을 뺏으면 3점선 밖에 나갔다 와야 합니다. 키보드: WASD, J 슛·블록, K 돌파·스틸, L 패스·버티기, I 기술·도움, O 궁극기</p>`;
+const HOW = `<ul><li><b>슛</b> 짧게 누르면 페이크, 누르고 있다가 막대가 초록 칸에 올 때 떼면 슛</li><li><b>돌파</b> 달리는 중에 한 번 더 누르면 방향 전환. 상대 중심이 무너지면 넘어집니다</li><li><b>패스</b> 막대로 고른 쪽 동료에게. 공이 없을 때는 달라는 신호</li><li><b>블록</b> 상대 발이 뜨는 것을 보고. 페이크에 뛰면 뚫립니다</li><li><b>버티기</b> 누르고 있으면 느려지지만 안 흔들립니다</li><li><b>도움</b> 동료가 두 번째 블록을 준비합니다. 대신 한 명이 빕니다</li><li><b>둘째 기술</b> 맨 위 버튼. 공을 가졌을 때, 공이 없을 때, 수비할 때 서로 다른 기술로 바뀝니다. 흐리면 아직 못 쓰는 때입니다</li><li><b>궁극기</b> 노란 칸이 다 차면 쓸 수 있습니다. 득점, 블록, 흔들기, 스틸로 빨리 찹니다</li></ul><p>공을 뺏으면 3점선 밖에 나갔다 와야 합니다. 키보드: WASD, J 슛·블록, K 돌파·스틸, L 패스·버티기, I 기술·도움, U 둘째 기술, O 궁극기</p>`;
 const how = (then: () => void) => panel('처음이신가요?', '<p>2분쯤 걸리는 배우기에서 슛, 페이크, 블록을 직접 눌러 볼 수 있습니다.</p>', ['배우기', learn], ['바로 하기', () => { save.seen = true; store(); then(); }]);
 function pause() { if (!playing || paused || !lesson && sim.phase === 'over') return; paused = true; ctl.clear(); panel('잠깐 멈춤', HOW, ['계속하기', () => { paused = false; }], ['그만두기', menu]); }
 /** 도장 깨기 상대 고르기 */
@@ -58,8 +59,8 @@ function ladder() {
 }
 /** 선수 보기: 모습, 능력치, 기술 목록 */
 function who(i = save.char) {
-  i = (i + CHARS.length) % CHARS.length; const c = CHARS[i], s = SHEET[c.id]; view.show(c); $('#menu').hidden = true; $('#who').hidden = false; $('#wbody').scrollTop = 0;
-  $('#wbody').innerHTML = `<h2>${s.num}번 ${c.name}</h2><p>${c.pos} · ${Math.round(c.height * 100)}cm · 난이도 ${c.hard}. ${s.who}</p><div class="bars">${BARS.map(([n, f]) => { const v = bar(f(c)); return `<span>${n} <i aria-label="${v}칸">${'●'.repeat(v)}${'○'.repeat(5 - v)}</i></span>`; }).join('')}</div><dl><dt>기술<br>${c.skillName}</dt><dd>${s.skill}</dd><dt>특성<br>${s.trait[0]}</dt><dd>${s.trait[1]}</dd><dt>궁극기<br>${c.ult}</dt><dd>${c.ultTip}</dd><dt>약점</dt><dd>${s.weak}</dd></dl>`;
+  i = (i + CHARS.length) % CHARS.length; const c = CHARS[i], s = SHEET[c.id], m = MOVES[c.id]; view.show(c); $('#menu').hidden = true; $('#who').hidden = false; $('#wbody').scrollTop = 0;
+  $('#wbody').innerHTML = `<h2>${s.num}번 ${c.name}</h2><p>${c.pos} · ${Math.round(c.height * 100)}cm · 난이도 ${c.hard}. ${s.who}</p><div class="bars">${BARS.map(([n, f]) => { const v = bar(f(c)); return `<span>${n} <i aria-label="${v}칸">${'●'.repeat(v)}${'○'.repeat(5 - v)}</i></span>`; }).join('')}</div><dl>${[['공격 1', c.skillName, s.skill], ['공격 2', m.two.name, m.two.tip], ['공 없이', m.off.name, m.off.tip], ['수비', m.def.name, m.def.tip], ['특성', ...s.trait], ['궁극기', c.ult, c.ultTip]].map(([k, n, t]) => `<dt>${n}</dt><dd><small>${k}</small> ${t}</dd>`).join('')}<dt>약점</dt><dd>${s.weak}</dd></dl>`;
   const out = () => { $('#who').hidden = true; view.show(null); menu(); }; $('#wprev').onclick = () => who(i - 1); $('#wnext').onclick = () => who(i + 1); $('#wok').onclick = () => { save.char = i; store(); out(); };
 }
 function talents() {
@@ -82,9 +83,9 @@ function hear(e: Ev) {
     case 'steal': if (e.ok) { sfx.steal(); pop(e.by, '스틸!', 'big'); if (e.by === me) got.steal++; } break;
     case 'intercept': sfx.steal(); pop(e.by, '가로채기!', 'big'); if (e.by === me) got.steal++; break;
     case 'drive': case 'cross': case 'fake': case 'jump': sfx.shoe(); break;
-    case 'ult': sfx.ult(); pop(e.by, sim.p[e.by].c.ult, 'big'); view.bump(.5); slow = .3; break; case 'screen': sfx.shoe(); if (e.by === me) pop(me, '벽 세우기'); break; case 'trick': pop(e.by, sim.p[e.by].c.skillName); break;
+    case 'ult': sfx.ult(); pop(e.by, sim.p[e.by].c.ult, 'big'); view.bump(.5); slow = .3; break; case 'screen': sfx.shoe(); break; case 'trick': pop(e.by, sim.p[e.by].c.skillName); break;
     case 'switch': pop(e.by, '손 바꾸기'); break; case 'chain': if (e.by === me) { sfx.chain(); pop(e.by, `이음 ${sim.p[me].chain}`); } break; case 'flub': if (e.by === me) pop(e.by, '박자를 놓쳤다', 'bad'); break;
-    case 'pass': sfx.pass(); break; case 'bounce': sfx.bounce(); break; case 'help': if (e.by === me) pop(me, '도와줘!'); break;
+    case 'move': if (e.by !== me && e.slot !== 'two') break; sfx.shoe(); pop(e.by, MOVES[sim.p[e.by].c.id][e.slot].name); break; case 'pass': sfx.pass(); break; case 'bounce': sfx.bounce(); break; case 'help': if (e.by === me) pop(me, '도와줘!'); break;
     case 'violation': sfx.horn(); note('14초를 넘겼습니다'); break; case 'mustclear': note('먼저 3점선 밖으로'); break;
     case 'start': note(sim.off === sim.p[me].team ? '우리 공격' : '수비'); break; case 'golden': note('동점! 먼저 넣으면 끝'); break;
     case 'over': sfx.horn(); over(); break;
@@ -98,8 +99,8 @@ function tick() { if (lesson) return learnTick(); ai.observe(); const inp = sim.
 const mode = (): Mode => sim.carrier?.i === me ? 'ball' : (sim.carrier || sim.ball.mode === 'pass') && sim.off === sim.p[me].team ? 'off' : 'def';
 let dribT = 0;
 function hud(dt: number) {
-  const p = sim.p[me], m = mode(), key = m + p.c.skillName; if (key !== label) { label = key; const t = { ball: ['슛', '돌파', '패스', p.c.skillName], off: ['', '', '공 줘!', p.c.id === 'doha' ? '벽' : ''], def: ['블록', '스틸', '버티기', '도움'] }[m]; t.forEach((v, i) => { const b = btns[i]; b.textContent = v; b.classList.toggle('off', !v); b.disabled = false; }); }
-  btns[3].classList.toggle('off', m === 'off' && p.c.id !== 'doha' || m !== 'def' && p.cd > 0); const u = btns[4]; u.style.setProperty('--u', String(p.ultT > 0 ? p.ultT / p.c.ultDur * 100 : p.ult)); u.classList.toggle('ready', p.ult >= 100); u.textContent = p.ultT > 0 ? String(Math.ceil(p.ultT)) : '궁극기'; $('#s0').textContent = String(sim.score[0]); $('#s1').textContent = String(sim.score[1]); const s = Math.ceil(sim.time); $('#time').textContent = sim.golden ? '연장' : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; const c = $('#clock'); c.textContent = String(Math.max(0, Math.ceil(sim.clock))); c.classList.toggle('low', sim.clock < 4);
+  const p = sim.p[me], m = mode(), key = m + p.c.skillName; if (key !== label) { label = key; const t = { ball: ['슛', '돌파', '패스', p.c.skillName, '', MOVES[p.c.id].two.name], off: ['', '', '공 줘!', '', '', MOVES[p.c.id].off.name], def: ['블록', '스틸', '버티기', '도움', '', MOVES[p.c.id].def.name] }[m]; t.forEach((v, i) => { if (i === 4) return; const b = btns[i]; b.textContent = v; b.classList.toggle('off', !v); b.disabled = false; }); }
+  btns[3].classList.toggle('off', m === 'off' || m === 'ball' && p.cd > 0); btns[5].classList.toggle('off', !(m !== 'def' || sim.off !== p.team) || !sim.ready(p, m === 'ball' ? 'two' : m)); const u = btns[4]; u.style.setProperty('--u', String(p.ultT > 0 ? p.ultT / p.c.ultDur * 100 : p.ult)); u.classList.toggle('ready', p.ult >= 100); u.textContent = p.ultT > 0 ? String(Math.ceil(p.ultT)) : '궁극기'; $('#s0').textContent = String(sim.score[0]); $('#s1').textContent = String(sim.score[1]); const s = Math.ceil(sim.time); $('#time').textContent = sim.golden ? '연장' : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; const c = $('#clock'); c.textContent = String(Math.max(0, Math.ceil(sim.clock))); c.classList.toggle('low', sim.clock < 4);
   const mt = $('#meter'), show = m === 'ball' && p.act.k === 'shot' && !p.act.close; mt.hidden = !show; if (show) { const q = view.screen(p.x, 1.6 + p.y, p.z); mt.style.left = q.x + 34 + 'px'; mt.style.top = q.y - 50 + 'px'; (mt.firstElementChild as HTMLElement).style.height = Math.min(100, p.act.t / .85 * 100) + '%'; }
   const bal = $('#bal'); (bal.lastElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, p.balance / 100)})`; bal.classList.toggle('low', p.balance < 50); if ((noteT -= dt) < 0) $('#note').textContent = '';
   if (sim.carrier && (dribT += dt) > .571) { dribT = 0; sfx.bounce(); }

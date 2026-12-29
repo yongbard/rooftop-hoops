@@ -1,3 +1,4 @@
+import { MOVES, type Slot } from './moves.ts';
 import { ARC, DT, HOOP, L, RELEASE, W, clamp, dist, noInput, rng, shotChance, type Input, type Player, type Sim } from './sim.ts';
 
 interface Mind { think: number; plan: 'none' | 'shot' | 'fake' | 'drive'; pt: number; until: number; dx: number; dz: number; crosses: number; spot: { x: number; z: number }; spotT: number; seen: number; jumpAt: number; passTo: number; hold: number; low: number }
@@ -51,10 +52,13 @@ export class Ai {
     const dx = b.x - a.x, dz = b.z - a.z, n = dx * dx + dz * dz || 1;
     return Math.min(...this.s.foes(a).map(f => { const u = clamp(((f.x - a.x) * dx + (f.z - a.z) * dz) / n, .1, .92); return Math.hypot(a.x + dx * u - f.x, a.z + dz * u - f.z); }));
   }
+  /** 더 가진 기술을 쓸 만한 때면 가끔 쓴다 */
+  extra(p: Player, slot: Slot, inp: Input) { const m = MOVES[p.c.id][slot]; if (this.rand() < (m.rate ?? .03) && this.s.ready(p, slot) && m.ai(this.s, p)) { inp.skill2 = true; return true; } return false; }
   attack(p: Player, inp: Input) {
     const s = this.s, m = this.mind[p.i], a = p.act, r = this.rand, st = this.style[p.team]; m.pt += DT;
     // 사람이 달라고 하면 하던 생각을 멈추고 준다. 패스길이 막혔을 때만 기다린다
     const me = s.p[this.human]; if (me && me.team === p.team && me.helpT > 0 && m.plan !== 'shot' && a.k !== 'shot' && a.k !== 'throw' && this.lane(p, me) > .7) { m.plan = 'none'; this.passTo(p, me, inp); return; }
+    if ((m.plan === 'none' || m.plan === 'drive') && !s.needClear && this.extra(p, 'two', inp)) { m.plan = 'none'; m.think = .3; return; }
     if (m.plan === 'drive' && m.pt > .1 && !s.needClear) { const d = dist(p, HOOP), gap = this.near(p); if (d < 2.4 && gap > .9 || gap > 1.7 && m.pt > .3 && this.value(p, gap) > 1.1) { this.plan(p, 'shot', d < 2.6 ? 1 : RELEASE + (r() + r() - 1) * .17); return; } }
     if (m.plan === 'shot') {
       inp.shoot = m.pt < m.until || a.close;
@@ -92,8 +96,9 @@ export class Ai {
   space(p: Player, inp: Input) {
     const m = this.mind[p.i], c = this.s.carrier ?? this.s.p[this.s.ball.to]; m.plan = 'none'; m.think = Math.min(m.think, .15);
     if (this.s.ball.mode === 'pass' && this.s.ball.to === p.i) return;
-    if (p.c.id === 'doha' && p.cd <= 0 && c.team === p.team && !this.s.needClear) { // 공 가진 동료의 수비 옆에 벽을 세운다
-      const f = this.s.foes(p).sort((x, y) => dist(x, c) - dist(y, c))[0]; if (dist(f, c) < 2 && dist(p, f) < 4) { if (dist(p, f) < 1.05) inp.skill = true; else this.go(p, inp, f.x, f.z, .2); return; }
+    if (!this.s.needClear && this.extra(p, 'off', inp)) return;
+    if (p.c.id === 'doha' && p.cdO <= 0 && c.team === p.team && !this.s.needClear) { // 공 가진 동료의 수비 옆에 벽을 세운다
+      const f = this.s.foes(p).sort((x, y) => dist(x, c) - dist(y, c))[0]; if (dist(f, c) < 2 && dist(p, f) < 4) { if (dist(p, f) < 1.05) inp.skill2 = true; else this.go(p, inp, f.x, f.z, .2); return; }
     }
     if ((m.spotT -= DT) <= 0) {
       m.spotT = 1.6 + this.rand() * 2; const big = p.c.three < .8, mate = this.s.mates(p).find(q => q !== c);
@@ -110,7 +115,7 @@ export class Ai {
     if (!shot && b.y > 2.1 && b.y < 3.1 && b.vy < 1 && dist(p, b) < 1.1 && this.rand() < .2) inp.block = true;
   }
   defend(p: Player, inp: Input) {
-    const s = this.s, m = this.mind[p.i], st = this.style[p.team], c = s.carrier ?? s.p[s.ball.to], man = s.p[this.mark[p.i]], r = this.rand; m.plan = 'none'; m.hold -= DT;
+    const s = this.s, m = this.mind[p.i], st = this.style[p.team], c = s.carrier ?? s.p[s.ball.to], man = s.p[this.mark[p.i]], r = this.rand; m.plan = 'none'; m.hold -= DT; if (this.extra(p, 'def', inp)) return;
     const toHoop = (q: { x: number; z: number }, g: number) => { const d = dist(q, HOOP) || 1, k = Math.min(1, g / d); return { x: q.x + (HOOP.x - q.x) * k, z: q.z + (HOOP.z - q.z) * k }; };
     const lead = s.mates(p).concat(p).find(q => this.mark[q.i] === c.i)!, sh = c.act.k === 'shot' || c.act.k === 'fake';
     const lost = lead !== p && (lead.beat || lead.missT < .7 || ['block', 'fall', 'stumble'].includes(lead.act.k) || dist(lead, c) > 2.6 && dist(c, HOOP) < 5), called = s.mates(p).some(q => q.helpT > 0);

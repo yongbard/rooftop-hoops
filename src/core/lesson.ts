@@ -22,7 +22,7 @@ export class Lesson {
   get over() { return this.i >= STEPS.length; }
   prep() {
     const s = this.s, v = this.step; s.next = v.ball ? 1 : 0; s.setup(); s.phase = 'live'; s.score = [0, 0]; this.t = this.mark = this.won = 0;
-    s.p.forEach((p, i) => { p.x = i < 3 ? -6.8 : 6.8; p.z = 9 + i % 3; p.ultT = p.cd = p.stealCd = 0; p.ult = 0; }); [s.p[0].x, s.p[0].z] = v.me; [s.p[3].x, s.p[3].z] = v.foe; s.needClear = false; s.prev = s.p.map(() => ({ ...noInput(), shoot: true, drive: true, block: true })); v.prep?.(s);
+    s.p.forEach((p, i) => { p.x = i < 3 ? -6.8 : 6.8; p.z = 9 + i % 3; p.ultT = p.cd = p.stealCd = p.cd2 = p.cdO = p.cdD = 0; p.ult = 0; }); [s.p[0].x, s.p[0].z] = v.me; [s.p[3].x, s.p[3].z] = v.foe; s.needClear = false; s.prev = s.p.map(() => ({ ...noInput(), shoot: true, drive: true, block: true })); v.prep?.(s);
   }
   /** 한 칸 진행. 이번 칸에 해냈으면 'good', 다시 해야 하면 'again' */
   tick(mine: Input): 'good' | 'again' | null {
