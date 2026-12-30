@@ -7,6 +7,8 @@
 혼자 하는 폰·PC 웹 3대3 농구 게임. 심리전, 앵클 브레이커, 블록, 협력 수비가 핵심. 인물·이름·그림·기술은 모두 새로 만든다.
 
 ## 현재 상태
+열셋째 판 (2026-12-30): 협력 블록 판정, 순간이동, 단추에 가림, 글 겹침 등 화면을 보며 찾은 것 고침.
+
 열두째 판 (2026-12-30): 공이 나는 길과 몸 움직임을 칸마다 재서 고침. 같은 중력의 포물선, 매끄러운 이어 그리기, 슛·골밑 슛·덩크·달리기 자세.
 
 열한째 판 (2026-12-29): 선수 열두 명의 얼굴, 머리카락, 유니폼, 신발을 새로 만듦(docs/2026-12-29-looks.md). 표정 여덟 가지와 눈 깜빡임, 궁극기를 쓸 때 외치는 얼굴.
@@ -55,7 +57,7 @@ rooftop_hoops_261229/
 │   ├── core/balance.test.ts      AI 끼리 경기로 승률·블록 수·도장 세기 확인
 │   ├── game/                     view(코트·카메라), doll(선수 몸·동작·손과 공 맞추기), controls(터치·키보드), sound
 │   ├── public/                   male.glb, female.glb (몸), heads.bin·face_m.webp·face_f.webp·hair.webp (얼굴과 머리카락), clips.json (동작 묶음), snd/(소리), props/(소품), 아이콘, manifest.webmanifest, sw.js(끊겼을 때 열기)
-│   └── tools/                    body.sh·body.py(몸에 농구복), heads.sh·heads.py·faces.py(얼굴과 머리카락), faces.mjs(열두 명 얼굴 모아 찍기), peek.mjs(화면마다 한 장), versus.mjs(두 주소 속도 비교), flow.mjs(슛과 달리기를 옆에서 칸마다 찍고 재기), judder.mjs(움직임이 끊기는 칸 세기), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), learn.mjs(배우기 끝까지), who.mjs(선수 보기 앞뒤), sheet.mjs(docs/players.md 만들기), looks.mjs(효과 장면), speed.mjs(단계별 그리는 시간), moves.mjs(둘째 기술 버튼 열두 명), sounds.sh(녹음 자르기), extras.mjs(소리·소품·동작 확인), modes.mjs(과제·기록·설정·대회·장소·슛 대결 눌러 보기), offline.mjs(끊긴 채 열기, 점수 합 확인), screens.mjs(메뉴·도장·재능·궁극기 확인), balance.sh(밸런스 많이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진), sizes.mjs(화면 크기별 잘림 확인)
+│   └── tools/                    body.sh·body.py(몸에 농구복), heads.sh·heads.py·faces.py(얼굴과 머리카락), faces.mjs(열두 명 얼굴 모아 찍기), peek.mjs(화면마다 한 장), versus.mjs(두 주소 속도 비교), flow.mjs(슛과 달리기를 옆에서 칸마다 찍고 재기), review.mjs(진짜 경기 화면에서 이상한 순간 찾아 찍기), judder.mjs(움직임이 끊기는 칸 세기), clips.mjs·bvh.mjs(동작 옮기기), scan-bvh.mjs(모션 훑기), play.mjs(자동 플레이), learn.mjs(배우기 끝까지), who.mjs(선수 보기 앞뒤), sheet.mjs(docs/players.md 만들기), looks.mjs(효과 장면), speed.mjs(단계별 그리는 시간), moves.mjs(둘째 기술 버튼 열두 명), sounds.sh(녹음 자르기), extras.mjs(소리·소품·동작 확인), modes.mjs(과제·기록·설정·대회·장소·슛 대결 눌러 보기), offline.mjs(끊긴 채 열기, 점수 합 확인), screens.mjs(메뉴·도장·재능·궁극기 확인), balance.sh(밸런스 많이), close.mjs·moments.mjs·strip.mjs(자세·장면 사진), sizes.mjs(화면 크기별 잘림 확인)
 ├── data/                         git 에 안 넣음: mocap(받은 모션), gen(만든 몸), snd(받은 녹음과 출처), props(받은 소품과 출처), shots(확인 그림)
 └── conversations/                대화 기록 (git 에 안 넣음)
 ```
