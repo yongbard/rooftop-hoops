@@ -74,3 +74,9 @@ describe('공이 나는 길', () => {
   it('빗나간 공은 림 가운데가 아니라 테두리에 맞고 튄다', () => { const f = toss(6, false), i = f.findIndex(q => q.mode === 'loose'); expect(Math.hypot(f[i].x - HOOP.x, f[i].z - HOOP.z)).toBeGreaterThan(.2); expect(f[i + 5].y).toBeGreaterThan(f[i].y); });
   it('덩크는 공이 솟지 않고 바로 꽂힌다', () => { const f = toss(2.7, true, 5).filter(q => q.mode === 'shot'); expect(f.length).toBeLessThan(9); });
 });
+
+it('돌파는 잠깐 쉬어야 다시 되고 체력이 든다', () => {
+  const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 11); const n = (sec: number) => run(s, sec, (t, i) => { i[A].mx = t % 2 < 1 ? 1 : -1; i[A].drive = t % .6 < .03; }).filter(e => e.k === 'drive').length;
+  expect(n(.3)).toBe(1); expect(s.p[A].stamina).toBeLessThan(85); expect(n(1.9)).toBe(0); s.p[A].driveCd = 0; expect(n(.3)).toBe(1);
+  s.p[A].driveCd = 0; s.p[A].stamina = 12; expect(n(.3)).toBe(0);
+});

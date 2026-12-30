@@ -2,7 +2,7 @@ import { CHARS, type Char } from './chars.ts';
 import { MOVES, type Slot } from './moves.ts';
 import type { Rule } from './modes.ts';
 
-export const DT = 1 / 60, HOOP = { x: 0, y: 3.05, z: 1.6 }, ARC = 6.6, W = 7.5, L = 12, RELEASE = .62, G = 9.8, SHOT_CLOCK = 14;
+export const DT = 1 / 60, HOOP = { x: 0, y: 3.05, z: 1.6 }, ARC = 6.6, W = 7.5, L = 12, RELEASE = .62, G = 9.8, SHOT_CLOCK = 14, /** 돌파에 드는 체력과, 마지막 돌파·방향 전환 뒤 다시 돌파할 때까지 초 */ DRIVE_COST = 22, DRIVE_WAIT = 2.5;
 export interface Input { mx: number; mz: number; shoot: boolean; drive: boolean; pass: boolean; skill: boolean; block: boolean; steal: boolean; hold: boolean; help: boolean; ult: boolean; skill2: boolean }
 export const noInput = (): Input => ({ mx: 0, mz: 0, shoot: false, drive: false, pass: false, skill: false, block: false, steal: false, hold: false, help: false, ult: false, skill2: false });
 export type Kind = 'none' | 'shot' | 'fake' | 'drive' | 'cross' | 'hes' | 'stop' | 'stepback' | 'spin' | 'power' | 'block' | 'steal' | 'stumble' | 'fall' | 'flub' | 'throw' | 'screen' | 'seal' | 'dash' | 'slide' | 'euro';
@@ -13,7 +13,7 @@ export interface Act { k: Kind; t: number; dur: number; dx: number; dz: number; 
   ghost?: boolean; wide?: boolean; long?: boolean; next?: (s: Sim) => void }
 export interface Player {
   i: number; team: 0 | 1; c: Char; x: number; z: number; vx: number; vz: number; y: number; face: number; act: Act;
-  balance: number; calm: number; stamina: number; heat: number; chain: number; hesT: number; quickT: number; cd: number; stealCd: number;
+  balance: number; calm: number; stamina: number; heat: number; chain: number; hesT: number; quickT: number; cd: number; stealCd: number; /** 다음 돌파까지 */ driveCd: number;
   hold: boolean; helpT: number; missT: number; beat: boolean; /** 누구의 슛을 막으러 뛰었는지와 그 뒤 지난 시간. 엉뚱한 곳에서 뛴 것은 적지 않는다 */ leapOn: number; leapT: number; /** 떨어지는 빠르기 */ sink: number;
   /** 궁극기 게이지 0 ~ 100, 남은 시간. pump 는 배로운이 쌓은 페이크 수, trickT 는 딴 데 보기·치고 나가기가 남은 시간 */
   ult: number; ultT: number; pump: number; pumpT: number; trickT: number; sealT: number;
@@ -56,7 +56,7 @@ export class Sim {
     this.rand = rng(seed); this.time = seconds; if (rule.lead) this.score = [...rule.lead];
     teams.forEach((t, team) => t.forEach(ci => this.p.push({
       i: this.p.length, team: team as 0 | 1, c: typeof ci === 'number' ? CHARS[ci] : ci, x: 0, z: 0, vx: 0, vz: 0, y: 0, face: 0, act: newAct('none', 0), balance: 100, calm: 1, stamina: 100, heat: 0, chain: 0,
-      hesT: 0, quickT: 0, cd: 0, stealCd: 0, hold: false, helpT: 0, missT: 9, beat: false, leapOn: -1, leapT: 9, sink: 0, ult: 0, ultT: 0, pump: 0, pumpT: 0, trickT: 0, sealT: 0, cd2: 0, cdO: 0, cdD: 0, offT: 0, defT: 0,
+      hesT: 0, quickT: 0, cd: 0, stealCd: 0, driveCd: 0, hold: false, helpT: 0, missT: 9, beat: false, leapOn: -1, leapT: 9, sink: 0, ult: 0, ultT: 0, pump: 0, pumpT: 0, trickT: 0, sealT: 0, cd2: 0, cdO: 0, cdD: 0, offT: 0, defT: 0,
     })));
     this.prev = this.p.map(noInput);
     this.ball = { mode: 'held', by: 0, to: 0, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, t: 0, T: 1, sx: 0, sy: 0, sz: 0, made: false, pts: 2, tried: [], age: 0, safe: false, last: -1, ang: 0, side: 1 };
@@ -70,7 +70,7 @@ export class Sim {
     this.off = this.next; this.clock = this.rule.clock ?? SHOT_CLOCK; this.needClear = false;
     for (const p of this.p) {
       const s = SPOTS[p.i % 3], d = Math.hypot(s.x - HOOP.x, s.z - HOOP.z), k = p.team === this.off ? 1 : (d - 1.8) / d;
-      Object.assign(p, { x: HOOP.x + (s.x - HOOP.x) * k, z: HOOP.z + (s.z - HOOP.z) * k, vx: 0, vz: 0, y: 0, act: newAct('none', 0), balance: 100, stamina: 100, heat: 0, chain: 0, helpT: 0, missT: 9, beat: false, leapOn: -1, leapT: 9, sink: 0, hold: false, offT: 0, defT: 0 });
+      Object.assign(p, { x: HOOP.x + (s.x - HOOP.x) * k, z: HOOP.z + (s.z - HOOP.z) * k, vx: 0, vz: 0, y: 0, act: newAct('none', 0), balance: 100, stamina: Math.min(100, p.stamina + 35), driveCd: 0, heat: 0, chain: 0, helpT: 0, missT: 9, beat: false, leapOn: -1, leapT: 9, sink: 0, hold: false, offT: 0, defT: 0 });
       p.face = p.team === this.off ? Math.atan2(HOOP.x - p.x, HOOP.z - p.z) : Math.atan2(p.x - HOOP.x, p.z - HOOP.z);
     }
     this.give(this.p[this.off * 3]);
@@ -145,7 +145,7 @@ export class Sim {
         this.shoot(p, l === true); return;
       }
       if (press('pass') && !['fall', 'stumble', 'flub', 'throw'].includes(a.k)) { this.pass(p, mx, mz); return; }
-      if (press('drive') && p.stamina > 10 && (open || (a.k === 'drive' || a.k === 'cross') && a.t > .12 || a.k === 'hes')) {
+      if (press('drive') && p.stamina > 10 && (open && (canLink || p.driveCd <= 0 && p.stamina >= DRIVE_COST || this.on(p, 'seoyoon')) || (a.k === 'drive' || a.k === 'cross') && a.t > .12 || a.k === 'hes')) {
         const l = this.link(p); if (l === false) return; const wind = this.on(p, 'seoyoon');
         let dx = mx, dz = mz; const n = Math.hypot(dx, dz);
         if (n < .25) { const d = dist(p, HOOP) || 1; dx = (HOOP.x - p.x) / d; dz = (HOOP.z - p.z) / d; } else { dx /= n; dz /= n; }
@@ -159,10 +159,10 @@ export class Sim {
           const rush = !l && !wind && a.k !== 'hes' && a.t < .2; if (rush) p.heat++;
           if (!l && !wind && p.heat >= 3) { p.stamina -= 20; p.heat = 1; this.begin(p, 'flub', .7); this.events.push({ k: 'flub', by: p.i }); return; }
           const mult = (rush ? .25 : 1) * p.c.handle * (p.hesT > 0 ? 1.7 : 1) * (l ? 1 + .25 * p.chain : 1 / (1 + .5 * p.heat)) * (wind ? 1.6 : 1);
-          this.begin(p, 'cross', .38, dx, dz); if (!wind) p.stamina -= 13; if (!l && !wind) p.heat++; p.hesT = 0; this.events.push({ k: 'cross', by: p.i });
+          this.begin(p, 'cross', .38, dx, dz); if (!wind) { p.stamina -= 14; p.driveCd = DRIVE_WAIT; } if (!l && !wind) p.heat++; p.hesT = 0; this.events.push({ k: 'cross', by: p.i });
           for (const d of this.foes(p)) if (dist(p, d) < 2.6 && this.facing(p, d)) this.hurt(d, p, 42 * mult * (Math.hypot(d.vx, d.vz) > 1.5 ? 1 : .75));
         } else {
-          this.begin(p, 'drive', .42, dx, dz); if (!wind) p.stamina -= 14; this.events.push({ k: 'drive', by: p.i });
+          this.begin(p, 'drive', .42, dx, dz); if (!wind) { p.stamina -= DRIVE_COST; p.driveCd = DRIVE_WAIT; } this.events.push({ k: 'drive', by: p.i });
           for (const d of this.foes(p)) if (dist(p, d) < 2.2 && this.facing(p, d)) this.hurt(d, p, 12 * p.c.handle);
         }
         return;
@@ -173,8 +173,8 @@ export class Sim {
     if (press('help')) { p.helpT = 1.8; this.events.push({ k: 'help', by: p.i }); }
     if (this.off === p.team && this.carrier) { if (press('pass')) p.helpT = 1.2; if (press('skill2')) this.move2(p, 'off', mx, mz); return; } // 공을 달라는 신호
     if (press('skill2') && this.off !== p.team) { this.move2(p, 'def', mx, mz); return; }
-    if (press('block') && (free || a.k === 'steal' && a.t > .3)) { this.begin(p, 'block', p.c.id === 'ihyeon' ? .76 : 1); p.beat = false; this.events.push({ k: 'jump', by: p.i }); return; }
-    if (press('steal') && free && p.stealCd <= 0) { this.begin(p, 'steal', .4); p.stealCd = 1.1; return; }
+    if (press('block') && (free || a.k === 'steal' && a.t > .3)) { this.begin(p, 'block', p.c.id === 'ihyeon' ? .76 : 1); p.beat = false; p.stamina = Math.max(0, p.stamina - 12); this.events.push({ k: 'jump', by: p.i }); return; }
+    if (press('steal') && free && p.stealCd <= 0) { this.begin(p, 'steal', .4); p.stealCd = 1.1; p.stamina = Math.max(0, p.stamina - 8); return; }
     p.hold = now.hold && free;
   }
   shoot(p: Player, quick: boolean, o: Partial<Act> = {}, close = dist(p, HOOP) < (this.on(p, 'ideun') ? 4.4 : 2.6)) {
@@ -269,10 +269,10 @@ export class Sim {
   }
   move(p: Player, inp: Input) {
     const a = p.act, mine = this.carrier === p; let len = Math.hypot(inp.mx, inp.mz), mx = inp.mx, mz = inp.mz; if (len > 1) { mx /= len; mz /= len; len = 1; }
-    for (const k of ['hesT', 'quickT', 'cd', 'stealCd', 'helpT', 'ultT', 'trickT', 'pumpT', 'sealT', 'cd2', 'cdO', 'cdD', 'offT', 'defT'] as const) p[k] = Math.max(0, p[k] - DT);
-    if (p.pumpT <= 0) p.pump = 0; if (this.phase === 'live') this.charge(p, .3 * DT); p.missT += DT; p.leapT += DT; p.calm += DT; p.heat = Math.max(0, p.heat - .4 * DT); p.stamina = Math.min(100, p.stamina + 13 * DT);
+    for (const k of ['hesT', 'quickT', 'cd', 'stealCd', 'driveCd', 'helpT', 'ultT', 'trickT', 'pumpT', 'sealT', 'cd2', 'cdO', 'cdD', 'offT', 'defT'] as const) p[k] = Math.max(0, p[k] - DT);
+    if (p.pumpT <= 0) p.pump = 0; if (this.phase === 'live') this.charge(p, .3 * DT); p.missT += DT; p.leapT += DT; p.calm += DT; p.heat = Math.max(0, p.heat - .4 * DT); p.stamina = Math.min(100, p.stamina + 12 * DT);
     if (p.calm > .5) p.balance = Math.min(100, p.balance + 24 * DT);
-    let sp = 5.5 * p.c.spd * (mine ? .92 : this.carrier && this.off !== p.team ? .89 : 1) * (p.hold ? .62 : 1) * (p.c.id === 'taeo' && p.trickT > 0 ? 1.22 : 1) * (this.using(p, 'def', 'seoyoon') ? 1.18 : this.using(p, 'off', 'taeo') ? 1.1 : 1) * (this.off !== p.team && this.p.some(m => m.defT > 0 && m !== p && m.team === p.team && m.c.id === 'haram') ? 1.12 : 1) * (this.p.some(f => f.defT > 0 && f.team !== p.team && f.c.id === 'baeksan' && dist(f, p) < 1.8) ? .7 : 1), tx = mx * sp, tz = mz * sp, grip = 14;
+    let sp = 5.5 * p.c.spd * (p.stamina < 20 ? .9 : 1) * (mine ? .92 : this.carrier && this.off !== p.team ? .89 : 1) * (p.hold ? .62 : 1) * (p.c.id === 'taeo' && p.trickT > 0 ? 1.22 : 1) * (this.using(p, 'def', 'seoyoon') ? 1.18 : this.using(p, 'off', 'taeo') ? 1.1 : 1) * (this.off !== p.team && this.p.some(m => m.defT > 0 && m !== p && m.team === p.team && m.c.id === 'haram') ? 1.12 : 1) * (this.p.some(f => f.defT > 0 && f.team !== p.team && f.c.id === 'baeksan' && dist(f, p) < 1.8) ? .7 : 1), tx = mx * sp, tz = mz * sp, grip = 14;
     const y0 = p.y; a.t += DT; p.y = 0;
     const wind = .72 + .28 * Math.min(1, p.stamina / 45); // 숨이 차면 돌파가 느려진다
     const burst = (v: number) => { tx = a.dx * v; tz = a.dz * v; grip = 40; };

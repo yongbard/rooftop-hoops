@@ -86,7 +86,7 @@ export class Ai {
     if (best && r() < .55) { this.passTo(p, best, inp); return; }
     if (p.cd <= 0 && gap < 2 && r() < .3 && p.c.skill !== 'stop' && (p.c.skill !== 'burst' || gap > 1) && (p.c.skill !== 'hook' || d < 4.5) && (p.c.skill !== 'high' || d < 8) && (p.c.skill !== 'seal' || d < 6)) { inp.skill = true; if (p.c.skill === 'hook') this.plan(p, 'shot', 1); else if (p.c.skill === 'high') this.plan(p, 'shot', RELEASE + (r() + r() - 1) * .17); else m.think = .3; return; }
     if (gap < 2 && r() < .2 * st.fake && d < 7.6) { this.plan(p, 'fake', 0); return; }
-    if (p.stamina > 45 && r() < .6 * st.drive) {
+    if (p.stamina > 45 && p.driveCd <= 0 && r() < .6 * st.drive) {
       const hx = (HOOP.x - p.x) / d, hz = (HOOP.z - p.z) / d, side = r() < .5 ? 1 : -1; this.plan(p, 'drive', .42); m.dx = hx * .8 + hz * side * .6; m.dz = hz * .8 - hx * side * .6;
       m.crosses = gap < 2.4 ? (r() < p.c.handle * .5 ? 1 : 0) + (r() < p.c.handle * .35 ? 1 : 0) : 0;
     }
