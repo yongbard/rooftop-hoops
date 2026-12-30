@@ -126,7 +126,7 @@ export class Ai {
     if (helper && (m.lostT > HELP / st.help || called && dist(c, HOOP) < 7.5)) { // 두 번째로 막으러 간다
       const t = toHoop(c, called && !lost ? 1.5 : .95); this.go(p, inp, t.x, t.z, .25);
       if (c.act.k === 'shot' && dist(p, c) < 1.45 * p.c.reach) {
-        if (m.seen !== this.shotNo[c.i]) { m.seen = this.shotNo[c.i]; m.jumpAt = (called ? .34 + r() * .12 : r() < .9 ? .42 + r() * .28 / st.help : 9) + st.react; }
+        if (m.seen !== this.shotNo[c.i]) { m.seen = this.shotNo[c.i]; m.jumpAt = (called ? .26 + r() * .14 : r() < .9 ? .3 + r() * .28 / st.help : 9) + st.react; }
         if (c.act.t > m.jumpAt + (c.act.switched ? c.act.end - RELEASE : 0)) inp.block = true;
       } return;
     }
@@ -135,7 +135,7 @@ export class Ai {
       if (m.hold < -.6 && d < 2.1 && r() < .02) m.hold = .5 + r() * .6; inp.hold = m.hold > 0 && d < 2.1;
       if (sh && d < 1.9) {
         if (m.seen !== this.shotNo[c.i]) { // 슛 동작을 처음 봤다: 속아서 바로 뛸지, 발이 뜨는 것을 보고 뛸지
-          m.seen = this.shotNo[c.i]; const bite = clamp((.62 - this.fakeRate[c.team] * .85) * st.bite, .08, .75); m.jumpAt = r() < bite ? .1 + r() * .12 : r() < LEAP ? .4 + r() * .4 + st.react : 9;
+          m.seen = this.shotNo[c.i]; const bite = clamp((.62 - this.fakeRate[c.team] * .85) * st.bite, .08, .75); m.jumpAt = r() < bite ? .1 + r() * .12 : r() < LEAP ? .22 + r() * .38 + st.react : 9;
         }
         if (c.act.t > m.jumpAt && (c.act.k === 'shot' || c.act.t < .28)) inp.block = true;
       } else if (d < 1.35 && r() < (c.heat > 1 || c.act.k === 'flub' ? 1.6 : .22) * st.steal * DT) inp.steal = true;

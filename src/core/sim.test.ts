@@ -85,3 +85,12 @@ it('속임에 상대가 뜨면 잠깐 앞이 비고, 안 뜨면 그대로다', (
   const go = (bite: boolean) => { const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 6); const d = s.p[3]; d.x = 0; d.z = 4.8; const ev = run(s, .7, (t, i) => { i[A].shoot = t < .08; i[3].block = bite && t > .1 && t < .2; }); d.x = 0; d.z = 4.8; d.act.k = 'none'; d.missT = 9; d.beat = false; d.y = 0; return [ev.filter(e => e.k === 'won').length, s.contest(s.p[A])]; };
   expect(go(true)).toEqual([1, 'open']); expect(go(false)).toEqual([0, 'hand']);
 });
+
+it('바로 곁에 서 있는 수비는 늘 방해로 친다. 헛뛰었어도 내려와 자리 잡으면 다시 친다', () => {
+  const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 6); const p = s.p[A], d = s.p[3], see = (x: number, z: number, missT: number) => { Object.assign(d, { x, z, missT, beat: false, y: 0 }); d.act.k = 'none'; return s.contest(p); };
+  for (const edge of [0, 1]) { p.edge = edge; for (const [x, z] of [[0, 5], [1, 6], [0, 7]]) expect(see(x, z, .5)).not.toBe('open'); } expect(see(0, 5, .1)).toBe('open'); expect(s.late(p)).toBe(true);
+});
+it('블록은 너무 일찍·늦게 누르면 안 된다', () => {
+  const go = (t0: number) => { const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 6); Object.assign(s.p[3], { x: 0, z: 5 }); return run(s, 1, (t, i) => { i[A].shoot = t < .62; i[3].block = t > t0 && t < t0 + .05; }).some(e => e.k === 'block'); };
+  expect([.05, .3, .55].map(go)).toEqual([false, true, false]);
+});

@@ -31,7 +31,7 @@ export interface Ball { mode: 'held' | 'pass' | 'shot' | 'loose'; by: number; to
 
 /** 손이 닿는 거리와, 헛뛰거나 넘어진 뒤 다시 막을 수 있을 때까지 초 */
 export const HAND = 1.4;
-const MISSED = .9;
+const MISSED = .4;
 export const EDGE = .6;
 export function rng(seed: number) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -102,7 +102,7 @@ export class Sim {
     let r: Result = 'open';
     for (const d of this.foes(p)) {
       if (d.beat || d.missT < (d.c.id === 'ihyeon' ? .1 : MISSED) || ['fall', 'stumble', 'flub'].includes(d.act.k) || d.act.k === 'block' && d.act.t > .6) continue;
-      const g = dist(p, d) / this.behind(p, d), s = (p.edge > 0 ? EDGE : 1) * (p.c.id === 'haeon' && dist(p, HOOP) > 4 ? .82 : 1) * (this.using(d, 'def', 'jio') ? 1.3 : 1); if (g < .98 * s) return 'tight'; if (g < HAND * s) r = 'hand';
+      const g = dist(p, d) / this.behind(p, d), s = (p.edge > 0 ? EDGE : 1) * (p.c.id === 'haeon' && dist(p, HOOP) > 4 ? .82 : 1) * (this.using(d, 'def', 'jio') ? 1.3 : 1); if (g < .98 * s) return 'tight'; if (g < HAND * s || dist(p, d) < 1.1) r = 'hand';
     }
     return r;
   }
@@ -117,6 +117,8 @@ export class Sim {
   }
   /** 이미 제친 상대는 뒤에서 손이 덜 닿는다 */
   behind(p: Player, d: Player) { return dist(p, HOOP) > .8 && (d.x - p.x) * (HOOP.x - p.x) + (d.z - p.z) * (HOOP.z - p.z) < 0 ? .6 : 1; }
+  /** 곁에 있지만 속았거나 헛뛰어서 못 막은 상대가 있는지. 화면에서 노마크와 다르게 부른다 */
+  late(p: Player) { return this.foes(p).some(d => dist(p, d) < HAND); }
   /** 골대 쪽에서 막고 있거나 바로 곁에 붙은 상대인지. 이미 제친 사람은 흔들리지 않는다 */
   facing(p: Player, d: Player) { return dist(p, d) < 1.3 || (d.x - p.x) * (HOOP.x - p.x) + (d.z - p.z) * (HOOP.z - p.z) > 0; }
   hurt(d: Player, by: Player, n: number) {
@@ -248,9 +250,9 @@ export class Sim {
     for (const d of this.foes(s)) {
       if (d.act.k !== 'block' || d.beat) continue;
       const u = (d.act.t - .08) / .62;
-      const bar = this.on(d, 'geonwoo'); const wide = d.act.wide; if (u < (wide ? .04 : .12) || u > (bar || wide ? .95 : .78) || dist(s, d) > 1.25 * d.c.reach * (bar ? 1.3 : wide ? 1.1 : 1) - (s.act.hook ? .3 : 0)) continue;
+      const bar = this.on(d, 'geonwoo'); const wide = d.act.wide; if (u < (wide ? .04 : bar ? .12 : .22) || u > (bar || wide ? .95 : .64) || dist(s, d) > 1.25 * d.c.reach * (bar ? 1.3 : wide ? 1.1 : 1) - (s.act.hook ? .3 : 0)) continue;
       if (s.act.slam && !bar && Math.abs(u - .42) >= .14) { d.act = newAct('stumble', .6); d.missT = 0; continue; }
-      const second = this.mates(d).some(m => m.leapOn === s.i && m.leapT < 1.2 && (m.act.k !== 'block' || m.act.t > d.act.t)), caught = bar || !wide && Math.abs(u - .42) < .14 && this.rand() < (d.c.id === 'geonwoo' ? .8 : .4);
+      const second = this.mates(d).some(m => m.leapOn === s.i && m.leapT < 1.2 && (m.act.k !== 'block' || m.act.t > d.act.t)), caught = bar || !wide && Math.abs(u - .42) < .08 && this.rand() < (d.c.id === 'geonwoo' ? .8 : .4);
       this.charge(d, 20); this.events.push({ k: 'block', by: d.i, on: s.i, caught, second });
       if (caught) this.give(d);
       else { const g = dist(s, HOOP) || 1; Object.assign(b, { mode: 'loose', vx: (s.x - HOOP.x) / g * 4 + (this.rand() - .5) * 5, vy: 1.5, vz: (s.z - HOOP.z) / g * 4 + (this.rand() - .5) * 3, age: 0 }); }
@@ -266,7 +268,7 @@ export class Sim {
     this.prev = inputs.map(i => ({ ...i }));
     for (const p of this.p) this.move(p, inputs[p.i]);
     this.collide();
-    if (this.ball.mode === 'shot' && this.ball.t < .12) this.tryBlock();
+    if (this.ball.mode === 'shot' && this.ball.t < .06) this.tryBlock();
     this.fly(); this.duel();
     const c = this.carrier;
     if (c && Math.hypot(c.x - HOOP.x, c.z - HOOP.z) > ARC) this.needClear = false;
