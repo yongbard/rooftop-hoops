@@ -3,7 +3,7 @@ import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import { ARC, HOOP, W, linkWindow, type Ev, type Player, type Sim } from '../core/sim.ts';
 import type { Char } from '../core/chars.ts';
 import { BALLS, KITS } from '../core/goals.ts';
-import { Doll, kit, rim, toon } from './doll.ts';
+import { Doll, TEAM, kit, rim, toon } from './doll.ts';
 import { POSES, type Pose, type PoseName } from './poses.ts';
 import { Post } from './post.ts';
 import { Rings, Sparks, Trail, motes } from './sparks.ts';
@@ -88,7 +88,7 @@ export class View {
   /** 선수를 치우고 그 선수만 쓰던 그림 자료를 비운다. 몸 모양은 모두 같이 쓰므로 남긴다 */
   private drop(d: Doll) { this.scene.remove(d.root, d.shadow, d.ring); for (const r of [d.root, d.shadow, d.ring]) r.traverse(o => { const m = o as T.SkinnedMesh; if (!m.isMesh) return; if (m.isSkinnedMesh) m.skeleton.dispose(); else if (!m.geometry.userData.keep) m.geometry.dispose(); const a = m.material as T.MeshBasicMaterial; if (!a.map?.userData.keep) a.map?.dispose(); a.dispose(); }); }
   players(sim: Sim, me: number) {
-    for (const d of this.dolls) this.drop(d); this.dolls = sim.p.map(p => new Doll(p.c, p.team)); for (const t of this.trails) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.dispose(); } this.trails = sim.p.map(p => new Trail(p.c.color, .3)); this.scene.add(...this.trails.map(t => t.mesh)); this.was2 = sim.p.map(() => ({ y: 0, k: 'none' })); this.rockets = [];
+    for (const d of this.dolls) this.drop(d); this.dolls = sim.p.map(p => new Doll(p.c, p.team)); if (me >= 0) for (const d of this.dolls) d.mark(); for (const t of this.trails) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.dispose(); } this.trails = sim.p.map(p => new Trail(TEAM[p.team], .3)); this.scene.add(...this.trails.map(t => t.mesh)); this.was2 = sim.p.map(() => ({ y: 0, k: 'none' })); this.rockets = [];
     this.dolls.forEach((d, i) => { this.scene.add(d.root, d.shadow, d.ring); if (i === me) { d.ring.material.color.set(0xffe45c); d.ring.material.opacity = 1; } }); if (this.star) for (const d of this.dolls) d.root.visible = d.shadow.visible = d.ring.visible = false;
   }
   /** 로비와 선수 화면: 한 명만 세운다. happy 는 경기 뒤 기뻐하는 모습, turn 은 손가락으로 돌린 각도 */

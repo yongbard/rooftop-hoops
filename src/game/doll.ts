@@ -9,6 +9,8 @@ import { Head, loadHeads } from './face.ts';
 import { jersey, shoe, shorts } from './cloth.ts';
 
 /** 우리 팀 유니폼: 윗옷, 바지, 번호 */
+/** 발밑 고리와 테두리에 쓰는 팀 색 */
+export const TEAM = [0x3fffe6, 0xff2545];
 export const kit = { c: KITS[0].c };
 import { HOOP, clamp, dist, type Player, type Sim } from '../core/sim.ts';
 
@@ -48,7 +50,7 @@ export class Doll {
   private side = -1; private raw: [T.Object3D, T.Quaternion][] = []; private lastCross = -1; private ph = 0; private lean = 0; private roll = 0; private hipYaw = 0;
   constructor(public c: Char, public team: 0 | 1) {
     const girl = !!c.girl, m = clone(body[girl ? 'f' : 'm']); this.root.add(m); const k = this.k = c.height / (girl ? 1.72 : 1.84), wide = .9 + c.power * .1; m.scale.set(k * wide, k, k * wide);
-    const S = SHEET[c.id], A = team ? 0x2f3350 : kit.c[0], B = team ? 0xf0683a : kit.c[1], I = team ? 0xffd9b0 : kit.c[2], mats = this.mats, cloth: Record<string, () => T.Texture> = { jersey: () => jersey(A, B, I, team ? '골목' : '옥상', S.num), shorts: () => shorts(B, A, I), shoe: () => shoe(c.color) }, col: Record<string, number> = { skin: c.skin, trim: B, hem: A, sock: 0xffffff };
+    const S = SHEET[c.id], A = team ? 0x1f1c2e : kit.c[0], B = team ? 0xff3b4e : kit.c[1], I = team ? 0xffe3e0 : kit.c[2], mats = this.mats, cloth: Record<string, () => T.Texture> = { jersey: () => jersey(A, B, I, team ? '골목' : '옥상', S.num), shorts: () => shorts(A, B, I), shoe: () => shoe(c.color) }, col: Record<string, number> = { skin: c.skin, trim: B, hem: B, sock: 0xffffff };
     m.traverse(o => { this.bone[o.name] = o; const s = o as T.SkinnedMesh; if (!s.isMesh) return; const n = (s.material as T.Material).name; if (!mats[n]) { const t = mats[n] = toon(col[n] ?? 0xffffff, n !== 'trim' && n !== 'hem'); t.side = n === 'skin' || n === 'shoe' || n === 'sock' ? T.FrontSide : T.DoubleSide; if (cloth[n]) t.map = cloth[n](); } s.material = mats[n]; s.castShadow = true; s.frustumCulled = false; });
     const head = this.bone.Head, H = new T.Group(); head.add(H); m.updateWorldMatrix(true, true); head.getWorldQuaternion(q1); H.quaternion.copy(q1.invert()); head.scale.setScalar(1.26); H.quaternion.multiply(q2.setFromAxisAngle(a1.set(1, 0, 0), -.13)); H.scale.set(1 / Math.sqrt(wide), 1, 1 / Math.sqrt(wide)); // 머리를 조금 크게
     this.face = new Head(c, toon); mats.hair = this.face.hair; H.add(this.face.root); const cm = toon(c.color), tie = (x: number, y: number, z: number, r: number, a = 0, b = 0) => { const t = mesh(new T.TorusGeometry(r, r * .42, 6, 14), cm, x, y, z); t.rotation.set(a, b, 0); H.add(t); };
@@ -68,7 +70,7 @@ export class Doll {
     this.raw = ['pelvis', 'spine_01', 'spine_03', 'neck_01', 'upperarm_l', 'lowerarm_l', 'upperarm_r', 'lowerarm_r', 'thigh_l', 'calf_l', 'thigh_r', 'calf_r'].map(n => [this.bone[n], this.bone[n].quaternion.clone()]);
     const flat = (color: number, opacity: number) => { const f = new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }); f.userData.outlineParameters = { visible: false }; return f; };
     const am = flat(c.color, .85), ag = new T.ConeGeometry(.055, .42, 4); for (let i = 0; i < 9; i++) { const t = i / 9 * Math.PI * 2, f = mesh(ag, am, Math.sin(t) * .52, .2, Math.cos(t) * .52); f.scale.y = i % 2 ? .6 : 1; f.rotation.order = 'YXZ'; f.rotation.set(.35, t, 0); this.aura.add(f); } this.aura.add(flame(c.color)); this.aura.visible = false; this.root.add(this.aura);
-    this.shadow = mesh(new T.CircleGeometry(.34, 20), flat(0x2b1430, .22)); this.ring = new T.Mesh(new T.RingGeometry(.44, .52, 36), flat(team ? 0xff7a45 : 0x54e0cf, .4)); this.shadow.rotation.x = this.ring.rotation.x = -Math.PI / 2; this.shadow.layers.set(1); this.ring.layers.set(1);
+    this.shadow = mesh(new T.CircleGeometry(.34, 20), flat(0x2b1430, .22)); this.ring = new T.Mesh(new T.RingGeometry(.4, .54, 36), flat(TEAM[team], .95)); this.shadow.rotation.x = this.ring.rotation.x = -Math.PI / 2; this.shadow.layers.set(1); this.ring.layers.set(1);
   }
   /** 손이 한 칸에 갈 수 있는 거리를 막는다. 머리 위에서 허리로 한 번에 튀지 않게 */
   private reach(a: Arm, to: T.Vector3, dt: number) { a.g.add(this.moved); const d = to.clone().sub(a.g); if (d.length() < 1.6) d.clampLength(0, 15 * dt); return to.copy(a.g.add(d)); }
@@ -83,6 +85,8 @@ export class Doll {
   /** 손에 든 공을 b 로 옮긴다. 한 번에 튀지 않게 빠르기를 막는다 */
   jump = false;
   private carry(b: T.Vector3, rate: number, dt: number, sp: number) { if (this.jump) { this.jump = false; this.ballAt.copy(b); return; } const d = b.clone().sub(this.ballAt).multiplyScalar(1 - Math.exp(-dt * rate)); this.ballAt.add(d.clampLength(0, (11 + sp) * dt)); if (this.ballAt.y > 2.8 && Math.abs(this.ballAt.x) < 1.05) this.ballAt.z = Math.max(this.ballAt.z, 1.36); } // 백보드를 뚫지 않는다
+  /** 경기장에서는 옷 테두리를 팀 색으로 두른다 */
+  mark() { const c = new T.Color(TEAM[this.team]).multiplyScalar(this.team ? .8 : .55); for (const n of ['jersey', 'shorts', 'shoe', 'sock']) { const o = this.mats[n]?.userData.outlineParameters; if (o?.visible) { o.color = c.toArray(); o.thickness = .0052; } } }
   /** 날아온 공을 지금 있는 자리에서 받아 두 손으로 끌어안는다 */
   take(at: T.Vector3) { if (at.distanceTo(this.root.position) > 3.2) { this.jump = true; return; } this.ballAt.copy(at); this.got = .24; this.ph = .6; }
   update(p: Player, ball: boolean, dt: number, sim: Sim) {

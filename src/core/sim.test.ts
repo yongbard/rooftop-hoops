@@ -62,6 +62,11 @@ it('엉뚱한 곳에서 뛴 것은 협력 블록이 아니다', () => {
   }
 });
 
+it('돌파를 다다다 누르면 더듬고, 박자를 두면 이어진다', () => {
+  const go = (gap: number) => { const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 11); return run(s, 1, (t, i) => { i[A].mz = -1; i[A].drive = t % gap < .03; }).map(e => e.k); };
+  expect(go(.07)).toContain('flub'); expect(go(.3)).not.toContain('flub'); expect(go(.3)).toContain('cross');
+});
+
 describe('공이 나는 길', () => {
   /** (0, z) 에서 혼자 던져 공의 자리를 칸마다 적는다 */
   const toss = (z: number, made: boolean, who = 2) => { const s = new Sim([[who, 0, 1], [3, 4, 7]], 3), path: { y: number; x: number; z: number; mode: string }[] = []; s.phase = 'live'; s.needClear = false; s.ball.by = 0; for (let n = 0; n < 160 && s.phase === 'live'; n++) { s.p.forEach((p, i) => { if (i) Object.assign(p, { x: -6 + i, z: 11.4 }); else if (!n) Object.assign(p, { x: 0, z }); }); const i = s.p.map(noInput); i[0].shoot = n < 38; s.step(i); if (s.ball.mode === 'shot') s.ball.made = made; if (s.ball.mode !== 'held') path.push({ ...s.ball }); else if (path.length) break; } return path; };

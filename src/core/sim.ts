@@ -155,7 +155,10 @@ export class Sim {
             const d = dist(p, HOOP) || 1, hx = (HOOP.x - p.x) / d, hz = (HOOP.z - p.z) / d, side = a.dx * hz - a.dz * hx;
             const s = Math.abs(side) < .15 ? (this.rand() < .5 ? 1 : -1) : -Math.sign(side); dx = hx * .45 + hz * s * .9; dz = hz * .45 - hx * s * .9; const m = Math.hypot(dx, dz); dx /= m; dz /= m;
           }
-          const mult = p.c.handle * (p.hesT > 0 ? 1.7 : 1) * (l ? 1 + .25 * p.chain : 1 / (1 + .5 * p.heat)) * (wind ? 1.6 : 1);
+          // 다다다 누르면 공이 손에 안 붙는다: 앞 동작이 자리 잡기 전에 누른 것은 안 통하고, 두세 번 이어지면 더듬는다
+          const rush = !l && !wind && a.k !== 'hes' && a.t < .2; if (rush) p.heat++;
+          if (!l && !wind && p.heat >= 3) { p.stamina -= 20; p.heat = 1; this.begin(p, 'flub', .7); this.events.push({ k: 'flub', by: p.i }); return; }
+          const mult = (rush ? .25 : 1) * p.c.handle * (p.hesT > 0 ? 1.7 : 1) * (l ? 1 + .25 * p.chain : 1 / (1 + .5 * p.heat)) * (wind ? 1.6 : 1);
           this.begin(p, 'cross', .38, dx, dz); if (!wind) p.stamina -= 13; if (!l && !wind) p.heat++; p.hesT = 0; this.events.push({ k: 'cross', by: p.i });
           for (const d of this.foes(p)) if (dist(p, d) < 2.6 && this.facing(p, d)) this.hurt(d, p, 42 * mult * (Math.hypot(d.vx, d.vz) > 1.5 ? 1 : .75));
         } else {
@@ -271,10 +274,11 @@ export class Sim {
     if (p.calm > .5) p.balance = Math.min(100, p.balance + 24 * DT);
     let sp = 5.5 * p.c.spd * (mine ? .92 : this.carrier && this.off !== p.team ? .89 : 1) * (p.hold ? .62 : 1) * (p.c.id === 'taeo' && p.trickT > 0 ? 1.22 : 1) * (this.using(p, 'def', 'seoyoon') ? 1.18 : this.using(p, 'off', 'taeo') ? 1.1 : 1) * (this.off !== p.team && this.p.some(m => m.defT > 0 && m !== p && m.team === p.team && m.c.id === 'haram') ? 1.12 : 1) * (this.p.some(f => f.defT > 0 && f.team !== p.team && f.c.id === 'baeksan' && dist(f, p) < 1.8) ? .7 : 1), tx = mx * sp, tz = mz * sp, grip = 14;
     const y0 = p.y; a.t += DT; p.y = 0;
+    const wind = .72 + .28 * Math.min(1, p.stamina / 45); // 숨이 차면 돌파가 느려진다
     const burst = (v: number) => { tx = a.dx * v; tz = a.dz * v; grip = 40; };
     switch (a.k) {
-      case 'drive': burst(8.2 * p.c.spd); break;
-      case 'cross': burst(7.6 * p.c.spd); break;
+      case 'drive': burst(8.2 * p.c.spd * wind); break;
+      case 'cross': burst(7.6 * p.c.spd * wind); break;
       case 'spin': burst(7.4); break;
       case 'power': burst(6.6); break;
       case 'seal': burst(3.4); break;
