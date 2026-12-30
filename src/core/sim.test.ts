@@ -94,3 +94,15 @@ it('블록은 너무 일찍·늦게 누르면 안 된다', () => {
   const go = (t0: number) => { const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 6); Object.assign(s.p[3], { x: 0, z: 5 }); return run(s, 1, (t, i) => { i[A].shoot = t < .62; i[3].block = t > t0 && t < t0 + .05; }).some(e => e.k === 'block'); };
   expect([.05, .3, .55].map(go)).toEqual([false, true, false]);
 });
+
+it('화면에서 보이는 자리와 판정이 맞는다', () => {
+  // 앞에 다른 수비가 남아 있으면 제친 것이 아니다
+  const past = (other: boolean) => { const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 9); Object.assign(s.p[3], { x: .85, z: 8.2 }); if (other) Object.assign(s.p[4], { x: -.9, z: 7.2 }); return run(s, .6, (t, i) => { i[A].drive = t > .1 && t < .15; i[A].mz = t > .1 ? -1 : 0; }).some(e => e.k === 'won'); };
+  expect([past(false), past(true)]).toEqual([true, false]);
+  // 뒤에서 뛴 블록은 바로 붙어 있어야 닿는다
+  const chase = (gap: number) => { const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 6); Object.assign(s.p[3], { x: 0, z: 6 + gap }); return run(s, 1, (t, i) => { i[A].shoot = t < .62; i[3].block = t > .3 && t < .4; }).some(e => e.k === 'block'); };
+  expect([chase(.85), chase(1.2)]).toEqual([true, false]);
+  // 두 걸음 떨어진 수비는 방향 전환에 흔들리지 않는다
+  const far = (z: number) => { const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 9); Object.assign(s.p[3], { x: 0, z }); run(s, .4, (t, i) => { i[A].mx = i[3].mx = 1; i[A].drive = t < .05 || t > .22 && t < .27; }); return s.p[3].balance; };
+  expect(far(7.7)).toBeLessThan(80); expect(far(6.4)).toBe(100);
+});

@@ -110,17 +110,18 @@ export class Sim {
   private front = -1; private fakeT = 9;
   private duel() {
     const c = this.carrier; this.fakeT += DT; if (this.events.some(e => e.k === 'fake')) this.fakeT = 0; if (!c || this.needClear) { this.front = -1; return; }
+    const ahead = (r: number) => this.foes(c).filter(d => dist(c, d) < r && this.behind(c, d) === 1).sort((a, b) => dist(a, c) - dist(b, c))[0];
     const won = (d: Player, how: 'fake' | 'drive') => { c.edge = 1.5; this.events.push({ k: 'won', by: c.i, on: d.i, how }); };
-    if (this.fakeT < .5) { const d = this.foes(c).find(d => d.act.k === 'block' && d.act.t < .5 && dist(c, d) < 2.2); if (d) { this.fakeT = 9; won(d, 'fake'); } }
-    const f = this.p[this.front]; if (c.act.k !== 'drive' && c.act.k !== 'cross') this.front = this.foes(c).find(d => dist(c, d) < 2.2 && this.behind(c, d) === 1)?.i ?? -1;
-    else if (f && f.team !== c.team && dist(c, f) < 2.2 && this.behind(c, f) < 1) { this.front = -1; if (!['fall', 'stumble'].includes(f.act.k)) won(f, 'drive'); }
+    if (this.fakeT < .5) { const d = this.foes(c).find(d => d.act.k === 'block' && d.act.t < Math.min(.5, this.fakeT + .2) && dist(c, d) < 2.2); if (d) { this.fakeT = 9; won(d, 'fake'); } }
+    const f = this.p[this.front]; if (c.act.k !== 'drive' && c.act.k !== 'cross') this.front = ahead(2.2)?.i ?? -1;
+    else if (f && f.team !== c.team && dist(c, f) < 2.2 && this.behind(c, f) < 1) { this.front = -1; if (dist(c, f) < 1.5 && !ahead(1.5) && !['fall', 'stumble'].includes(f.act.k)) won(f, 'drive'); }
   }
   /** 이미 제친 상대는 뒤에서 손이 덜 닿는다 */
   behind(p: Player, d: Player) { return dist(p, HOOP) > .8 && (d.x - p.x) * (HOOP.x - p.x) + (d.z - p.z) * (HOOP.z - p.z) < 0 ? .6 : 1; }
   /** 곁에 있지만 속았거나 헛뛰어서 못 막은 상대가 있는지. 화면에서 노마크와 다르게 부른다 */
   late(p: Player) { return this.foes(p).some(d => dist(p, d) < HAND); }
   /** 골대 쪽에서 막고 있거나 바로 곁에 붙은 상대인지. 이미 제친 사람은 흔들리지 않는다 */
-  facing(p: Player, d: Player) { return dist(p, d) < 1.3 || (d.x - p.x) * (HOOP.x - p.x) + (d.z - p.z) * (HOOP.z - p.z) > 0; }
+  facing(p: Player, d: Player) { return dist(p, d) < .95 || (d.x - p.x) * (HOOP.x - p.x) + (d.z - p.z) * (HOOP.z - p.z) > 0; }
   hurt(d: Player, by: Player, n: number) {
     if (['fall', 'stumble'].includes(d.act.k) || d.y > .05) return;
     d.balance -= n * (this.rule.slip ?? 1) * (this.using(d, 'def', 'baroun') ? .15 : d.hold ? (d.c.id === 'geonwoo' ? .15 : .3) : 1); d.calm = 0;
@@ -177,7 +178,7 @@ export class Sim {
           if (!l && !wind && p.heat >= 3) { p.stamina -= 20; p.heat = 1; this.begin(p, 'flub', .7); this.events.push({ k: 'flub', by: p.i }); return; }
           const mult = (rush ? .25 : 1) * p.c.handle * (p.hesT > 0 ? 1.7 : 1) * (l ? 1 + .25 * p.chain : 1 / (1 + .5 * p.heat)) * (wind ? 1.6 : 1);
           this.begin(p, 'cross', .38, dx, dz); if (!wind) { p.stamina -= 14; p.driveCd = DRIVE_WAIT; } if (!l && !wind) p.heat++; p.hesT = 0; this.events.push({ k: 'cross', by: p.i });
-          for (const d of this.foes(p)) if (dist(p, d) < 2.6 && this.facing(p, d)) this.hurt(d, p, 42 * mult * (Math.hypot(d.vx, d.vz) > 1.5 ? 1 : .75));
+          for (const d of this.foes(p)) if (dist(p, d) < 2.1 && this.facing(p, d)) this.hurt(d, p, 42 * mult * (Math.hypot(d.vx, d.vz) > 1.5 ? 1 : .75));
         } else {
           this.begin(p, 'drive', .42, dx, dz); if (!wind) { p.stamina -= DRIVE_COST; p.driveCd = DRIVE_WAIT; } this.events.push({ k: 'drive', by: p.i });
           for (const d of this.foes(p)) if (dist(p, d) < 2.2 && this.facing(p, d)) this.hurt(d, p, 12 * p.c.handle);
@@ -250,7 +251,7 @@ export class Sim {
     for (const d of this.foes(s)) {
       if (d.act.k !== 'block' || d.beat) continue;
       const u = (d.act.t - .08) / .62;
-      const bar = this.on(d, 'geonwoo'); const wide = d.act.wide; if (u < (wide ? .04 : bar ? .12 : .22) || u > (bar || wide ? .95 : .64) || dist(s, d) > 1.25 * d.c.reach * (bar ? 1.3 : wide ? 1.1 : 1) - (s.act.hook ? .3 : 0)) continue;
+      const bar = this.on(d, 'geonwoo'); const wide = d.act.wide; if (u < (wide ? .04 : bar ? .12 : .22) || u > (bar || wide ? .95 : .64) || dist(s, d) / (d.act.dx || d.act.dz || bar || this.behind(s, d) === 1 ? 1 : .75) > 1.25 * d.c.reach * (bar ? 1.3 : wide ? 1.1 : 1) - (s.act.hook ? .3 : 0)) continue;
       if (s.act.slam && !bar && Math.abs(u - .42) >= .14) { d.act = newAct('stumble', .6); d.missT = 0; continue; }
       const second = this.mates(d).some(m => m.leapOn === s.i && m.leapT < 1.2 && (m.act.k !== 'block' || m.act.t > d.act.t)), caught = bar || !wide && Math.abs(u - .42) < .08 && this.rand() < (d.c.id === 'geonwoo' ? .8 : .4);
       this.charge(d, 20); this.events.push({ k: 'block', by: d.i, on: s.i, caught, second });
