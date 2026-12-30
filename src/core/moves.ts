@@ -20,7 +20,7 @@ export const MOVES: Record<string, Record<Slot, Move>> = {
     def: { name: '따라붙기', tip: '1.6초 동안 18% 빨라져 놓친 상대를 따라잡는다', cd: 6, run: buff('def', 1.6), ai: (s, p) => !!s.carrier && hoop(s.carrier) < hoop(p) },
   },
   mujin: {
-    two: { name: '엇박 슛', tip: '한 박자 빠르게 쏜다. 두 번 넘게 이은 뒤라면 방해도 덜 받는다', cd: 3, can: s => !s.needClear, run: (s, p) => { const l = s.link(p); if (l === false) return; s.shoot(p, true, { firm: true, ease: p.chain >= 2 }); }, ai: (s, p) => hoop(p) < 7.4 && near(s, p, 1.5).length === 0 },
+    two: { name: '엇박 슛', tip: '한 박자 빠르게 쏜다. 두 번 넘게 이은 뒤라면 방해도 덜 받는다', cd: 3, can: s => !s.needClear, run: (s, p) => { const l = s.link(p); if (l === false) return; s.shoot(p, true, { firm: true, ease: p.chain >= 2 }); }, ai: (s, p) => hoop(p) < 7.4 && near(s, p, 1.3).length === 0, rate: .1 },
     off: { name: '박자 받기', tip: '1.8초 안에 패스를 받으면 이음 한 번을 한 것으로 치고, 슛도 빨라진다', cd: 6, run: buff('off', 1.8), ai: () => true },
     def: { name: '박자 뺏기', tip: '상대가 돌파를 막 시작한 순간에 누르면 멈춰 세운다. 틀리면 내가 굳는다', cd: 5, can: guard(2.4), run: (s, p) => { const c = s.carrier!; if (['drive', 'cross', 'spin', 'power', 'euro'].includes(c.act.k) && c.act.t < .22) { s.begin(c, 'stumble', .5); s.charge(p, 10); } else { s.begin(p, 'flub', .4); s.events.push({ k: 'flub', by: p.i }); } }, ai: (s, p) => ['drive', 'cross'].includes(s.carrier!.act.k) && s.carrier!.act.t < .2 && dist(p, s.carrier!) < 2.2, rate: .06 },
   },

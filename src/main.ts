@@ -11,7 +11,7 @@ import { SHEET } from './core/sheet.ts';
 import { MOVES } from './core/moves.ts';
 import { Lesson, STEPS } from './core/lesson.ts';
 import { ANK, AST, BLK, COUNTS, DUNK, DUO, PTS, REB, STL, THREE, earn, left, readSave, record, type Settings } from './core/save.ts';
-import { DRIVE_COST, DRIVE_WAIT, DT, Sim, type Ev } from './core/sim.ts';
+import { DRIVE_COST, DRIVE_WAIT, DT, Sim, dist, type Ev } from './core/sim.ts';
 import { Ai, PLAIN } from './core/ai.ts';
 import { View } from './game/view.ts';
 import { MOVE_POSE, SKILL_POSE, type PoseName } from './game/poses.ts';
@@ -143,9 +143,10 @@ function cut(i: number) { const c = sim.p[i].c, e = document.createElement('div'
 function hear(e: Ev) {
   if (!playing) return;
   switch (e.k) {
-    case 'release': if (!sim.events.some(v => v.k === 'block')) pop(e.by, (e.contest === 'open' ? '노마크' : e.eased ? '막아도 쏜다' : e.contest === 'hand' ? '방해받음' : '바짝 막힘') + (e.by === me && !sim.p[me].act.close ? { good: ' · 타이밍 완벽', ok: '', bad: ' · 타이밍 어긋남' }[e.q] : ''), e.contest === 'open' ? '' : 'bad'); break;
+    case 'release': if ((e.by === me || dist(sim.p[e.by], sim.p[me]) < 2.2 || e.contest === 'open') && !sim.events.some(v => v.k === 'block')) pop(e.by, (e.contest === 'open' ? '노마크' : e.eased ? '막아도 쏜다' : e.contest === 'hand' ? '방해받음' : '바짝 막힘') + (e.by === me && !sim.p[me].act.close ? { good: ' · 타이밍 완벽', ok: '', bad: ' · 타이밍 어긋남' }[e.q] : ''), e.contest === 'open' ? '' : 'bad'); break;
     case 'score': sfx.swish(); if (e.pts === 3 || view.dunked) sfx.cheer(); for (const q of sim.p) if (q.team === sim.p[e.by].team) view.dolls[q.i].cheer = q.i === e.by ? 1.4 : .7; pop(e.by, `+${e.pts}`, 'big'); tally[e.by][PTS] += e.pts; if (sim.ball.sx !== undefined && Math.hypot(sim.ball.sx, sim.ball.sz - 1.6) > 6.3) tally[e.by][THREE]++; if (view.dunked) tally[e.by][DUNK]++; if (feed.to === e.by && feed.t < 4.5) tally[feed.by][AST]++; feed.to = -1; if (sim.p[e.by].team === sim.p[me].team) buzz(e.by === me ? 35 : 15); break;
     case 'miss': sfx.rim(); break;
+    case 'won': if (e.by === me || e.on === me) { pop(e.on, e.how === 'fake' ? '속았다!' : '제쳤다!', e.by === me ? 'win' : 'bad'); if (e.by === me) { sfx.chain(); buzz(20); } } break;
     case 'block': sfx.block(); pop(e.by, e.second ? '협력 블록!' : e.caught ? '잡았다!' : '블록!', 'big'); if (e.second) slow = .45; tally[e.by][BLK]++; if (e.second) tally[e.by][DUO]++; if (e.by === me || e.on === me) buzz([20, 30, 50]); break;
     case 'ankle': sfx.ankle(); pop(e.on, e.fall ? '앵클 브레이커!' : '휘청!', e.fall ? 'big' : ''); if (e.fall) { slow = .45; sfx.cheer(); } tally[e.by][ANK]++; if (e.on === me || e.by === me) buzz(60); break;
     case 'steal': if (e.ok) { sfx.steal(); pop(e.by, '스틸!', 'big'); tally[e.by][STL]++; } break;

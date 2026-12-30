@@ -13,7 +13,7 @@ export interface Act { k: Kind; t: number; dur: number; dx: number; dz: number; 
   ghost?: boolean; wide?: boolean; long?: boolean; next?: (s: Sim) => void }
 export interface Player {
   i: number; team: 0 | 1; c: Char; x: number; z: number; vx: number; vz: number; y: number; face: number; act: Act;
-  balance: number; calm: number; stamina: number; heat: number; chain: number; hesT: number; quickT: number; cd: number; stealCd: number; /** 다음 돌파까지 */ driveCd: number;
+  balance: number; calm: number; stamina: number; heat: number; chain: number; hesT: number; quickT: number; cd: number; stealCd: number; /** 다음 돌파까지 */ driveCd: number; /** 속이거나 제쳐서 앞이 빈 시간 */ edge: number;
   hold: boolean; helpT: number; missT: number; beat: boolean; /** 누구의 슛을 막으러 뛰었는지와 그 뒤 지난 시간. 엉뚱한 곳에서 뛴 것은 적지 않는다 */ leapOn: number; leapT: number; /** 떨어지는 빠르기 */ sink: number;
   /** 궁극기 게이지 0 ~ 100, 남은 시간. pump 는 배로운이 쌓은 페이크 수, trickT 는 딴 데 보기·치고 나가기가 남은 시간 */
   ult: number; ultT: number; pump: number; pumpT: number; trickT: number; sealT: number;
@@ -26,9 +26,13 @@ export type Ev =
   | { k: 'release'; by: number; contest: Result; eased: boolean; q: Quality; three: boolean } | { k: 'score'; by: number; pts: number } | { k: 'miss' }
   | { k: 'block'; by: number; on: number; caught: boolean; second: boolean } | { k: 'ankle'; by: number; on: number; fall: boolean }
   | { k: 'fake' | 'jump' | 'pass' | 'cross' | 'drive' | 'rebound' | 'intercept' | 'help' | 'switch' | 'chain' | 'flub' | 'ult' | 'screen' | 'trick'; by: number }
-  | { k: 'move'; by: number; slot: Slot } | { k: 'steal'; by: number; ok: boolean } | { k: 'bounce' | 'violation' | 'mustclear' | 'start' | 'over' | 'golden' };
+  | { k: 'move'; by: number; slot: Slot } | { k: 'steal'; by: number; ok: boolean } | { k: 'won'; by: number; on: number; how: 'fake' | 'drive' } | { k: 'bounce' | 'violation' | 'mustclear' | 'start' | 'over' | 'golden' };
 export interface Ball { mode: 'held' | 'pass' | 'shot' | 'loose'; by: number; to: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; sx: number; sy: number; sz: number; made: boolean; pts: number; tried: number[]; age: number; safe: boolean; last: number; /** 빗나갈 때 림의 어디에 맞고 어느 쪽으로 튀는지 */ ang: number; side: number; gift?: 'lob' | 'feed' }
 
+/** 손이 닿는 거리와, 헛뛰거나 넘어진 뒤 다시 막을 수 있을 때까지 초 */
+export const HAND = 1.4;
+const MISSED = .9;
+export const EDGE = .6;
 export function rng(seed: number) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -56,7 +60,7 @@ export class Sim {
     this.rand = rng(seed); this.time = seconds; if (rule.lead) this.score = [...rule.lead];
     teams.forEach((t, team) => t.forEach(ci => this.p.push({
       i: this.p.length, team: team as 0 | 1, c: typeof ci === 'number' ? CHARS[ci] : ci, x: 0, z: 0, vx: 0, vz: 0, y: 0, face: 0, act: newAct('none', 0), balance: 100, calm: 1, stamina: 100, heat: 0, chain: 0,
-      hesT: 0, quickT: 0, cd: 0, stealCd: 0, driveCd: 0, hold: false, helpT: 0, missT: 9, beat: false, leapOn: -1, leapT: 9, sink: 0, ult: 0, ultT: 0, pump: 0, pumpT: 0, trickT: 0, sealT: 0, cd2: 0, cdO: 0, cdD: 0, offT: 0, defT: 0,
+      hesT: 0, quickT: 0, cd: 0, stealCd: 0, driveCd: 0, edge: 0, hold: false, helpT: 0, missT: 9, beat: false, leapOn: -1, leapT: 9, sink: 0, ult: 0, ultT: 0, pump: 0, pumpT: 0, trickT: 0, sealT: 0, cd2: 0, cdO: 0, cdD: 0, offT: 0, defT: 0,
     })));
     this.prev = this.p.map(noInput);
     this.ball = { mode: 'held', by: 0, to: 0, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, t: 0, T: 1, sx: 0, sy: 0, sz: 0, made: false, pts: 2, tried: [], age: 0, safe: false, last: -1, ang: 0, side: 1 };
@@ -70,7 +74,7 @@ export class Sim {
     this.off = this.next; this.clock = this.rule.clock ?? SHOT_CLOCK; this.needClear = false;
     for (const p of this.p) {
       const s = SPOTS[p.i % 3], d = Math.hypot(s.x - HOOP.x, s.z - HOOP.z), k = p.team === this.off ? 1 : (d - 1.8) / d;
-      Object.assign(p, { x: HOOP.x + (s.x - HOOP.x) * k, z: HOOP.z + (s.z - HOOP.z) * k, vx: 0, vz: 0, y: 0, act: newAct('none', 0), balance: 100, stamina: Math.min(100, p.stamina + 35), driveCd: 0, heat: 0, chain: 0, helpT: 0, missT: 9, beat: false, leapOn: -1, leapT: 9, sink: 0, hold: false, offT: 0, defT: 0 });
+      Object.assign(p, { x: HOOP.x + (s.x - HOOP.x) * k, z: HOOP.z + (s.z - HOOP.z) * k, vx: 0, vz: 0, y: 0, act: newAct('none', 0), balance: 100, stamina: Math.min(100, p.stamina + 35), driveCd: 0, edge: 0, heat: 0, chain: 0, helpT: 0, missT: 9, beat: false, leapOn: -1, leapT: 9, sink: 0, hold: false, offT: 0, defT: 0 });
       p.face = p.team === this.off ? Math.atan2(HOOP.x - p.x, HOOP.z - p.z) : Math.atan2(p.x - HOOP.x, p.z - HOOP.z);
     }
     this.give(this.p[this.off * 3]);
@@ -97,11 +101,22 @@ export class Sim {
   contest(p: Player): Result {
     let r: Result = 'open';
     for (const d of this.foes(p)) {
-      if (d.beat || d.missT < (d.c.id === 'ihyeon' ? .1 : .55) || ['fall', 'stumble', 'flub'].includes(d.act.k) || d.act.k === 'block' && d.act.t > .6) continue;
-      const g = dist(p, d), s = (p.c.id === 'haeon' && dist(p, HOOP) > 4 ? .82 : 1) * (this.using(d, 'def', 'jio') ? 1.3 : 1); if (g < .98 * s) return 'tight'; if (g < 1.6 * s) r = 'hand';
+      if (d.beat || d.missT < (d.c.id === 'ihyeon' ? .1 : MISSED) || ['fall', 'stumble', 'flub'].includes(d.act.k) || d.act.k === 'block' && d.act.t > .6) continue;
+      const g = dist(p, d) / this.behind(p, d), s = (p.edge > 0 ? EDGE : 1) * (p.c.id === 'haeon' && dist(p, HOOP) > 4 ? .82 : 1) * (this.using(d, 'def', 'jio') ? 1.3 : 1); if (g < .98 * s) return 'tight'; if (g < HAND * s) r = 'hand';
     }
     return r;
   }
+  /** 심리전에서 이긴 순간: 속임에 상대가 떴거나, 앞을 막던 상대를 돌파로 지나쳤을 때. 잠깐 앞이 빈다 */
+  private front = -1; private fakeT = 9;
+  private duel() {
+    const c = this.carrier; this.fakeT += DT; if (this.events.some(e => e.k === 'fake')) this.fakeT = 0; if (!c || this.needClear) { this.front = -1; return; }
+    const won = (d: Player, how: 'fake' | 'drive') => { c.edge = 1.5; this.events.push({ k: 'won', by: c.i, on: d.i, how }); };
+    if (this.fakeT < .5) { const d = this.foes(c).find(d => d.act.k === 'block' && d.act.t < .5 && dist(c, d) < 2.2); if (d) { this.fakeT = 9; won(d, 'fake'); } }
+    const f = this.p[this.front]; if (c.act.k !== 'drive' && c.act.k !== 'cross') this.front = this.foes(c).find(d => dist(c, d) < 2.2 && this.behind(c, d) === 1)?.i ?? -1;
+    else if (f && f.team !== c.team && dist(c, f) < 2.2 && this.behind(c, f) < 1) { this.front = -1; if (!['fall', 'stumble'].includes(f.act.k)) won(f, 'drive'); }
+  }
+  /** 이미 제친 상대는 뒤에서 손이 덜 닿는다 */
+  behind(p: Player, d: Player) { return dist(p, HOOP) > .8 && (d.x - p.x) * (HOOP.x - p.x) + (d.z - p.z) * (HOOP.z - p.z) < 0 ? .6 : 1; }
   /** 골대 쪽에서 막고 있거나 바로 곁에 붙은 상대인지. 이미 제친 사람은 흔들리지 않는다 */
   facing(p: Player, d: Player) { return dist(p, d) < 1.3 || (d.x - p.x) * (HOOP.x - p.x) + (d.z - p.z) * (HOOP.z - p.z) > 0; }
   hurt(d: Player, by: Player, n: number) {
@@ -252,7 +267,7 @@ export class Sim {
     for (const p of this.p) this.move(p, inputs[p.i]);
     this.collide();
     if (this.ball.mode === 'shot' && this.ball.t < .12) this.tryBlock();
-    this.fly();
+    this.fly(); this.duel();
     const c = this.carrier;
     if (c && Math.hypot(c.x - HOOP.x, c.z - HOOP.z) > ARC) this.needClear = false;
     if (!this.golden && !this.rule.target) this.time = Math.max(0, this.time - DT);
@@ -269,7 +284,7 @@ export class Sim {
   }
   move(p: Player, inp: Input) {
     const a = p.act, mine = this.carrier === p; let len = Math.hypot(inp.mx, inp.mz), mx = inp.mx, mz = inp.mz; if (len > 1) { mx /= len; mz /= len; len = 1; }
-    for (const k of ['hesT', 'quickT', 'cd', 'stealCd', 'driveCd', 'helpT', 'ultT', 'trickT', 'pumpT', 'sealT', 'cd2', 'cdO', 'cdD', 'offT', 'defT'] as const) p[k] = Math.max(0, p[k] - DT);
+    for (const k of ['hesT', 'quickT', 'cd', 'stealCd', 'driveCd', 'edge', 'helpT', 'ultT', 'trickT', 'pumpT', 'sealT', 'cd2', 'cdO', 'cdD', 'offT', 'defT'] as const) p[k] = Math.max(0, p[k] - DT);
     if (p.pumpT <= 0) p.pump = 0; if (this.phase === 'live') this.charge(p, .3 * DT); p.missT += DT; p.leapT += DT; p.calm += DT; p.heat = Math.max(0, p.heat - .4 * DT); p.stamina = Math.min(100, p.stamina + 12 * DT);
     if (p.calm > .5) p.balance = Math.min(100, p.balance + 24 * DT);
     let sp = 5.5 * p.c.spd * (p.stamina < 20 ? .9 : 1) * (mine ? .92 : this.carrier && this.off !== p.team ? .89 : 1) * (p.hold ? .62 : 1) * (p.c.id === 'taeo' && p.trickT > 0 ? 1.22 : 1) * (this.using(p, 'def', 'seoyoon') ? 1.18 : this.using(p, 'off', 'taeo') ? 1.1 : 1) * (this.off !== p.team && this.p.some(m => m.defT > 0 && m !== p && m.team === p.team && m.c.id === 'haram') ? 1.12 : 1) * (this.p.some(f => f.defT > 0 && f.team !== p.team && f.c.id === 'baeksan' && dist(f, p) < 1.8) ? .7 : 1), tx = mx * sp, tz = mz * sp, grip = 14;

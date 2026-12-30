@@ -80,3 +80,8 @@ it('돌파는 잠깐 쉬어야 다시 되고 체력이 든다', () => {
   expect(n(.3)).toBe(1); expect(s.p[A].stamina).toBeLessThan(85); expect(n(1.9)).toBe(0); s.p[A].driveCd = 0; expect(n(.3)).toBe(1);
   s.p[A].driveCd = 0; s.p[A].stamina = 12; expect(n(.3)).toBe(0);
 });
+
+it('속임에 상대가 뜨면 잠깐 앞이 비고, 안 뜨면 그대로다', () => {
+  const go = (bite: boolean) => { const s = live([[1, 0, 2], [3, 4, 5]]); at(s, A, 0, 6); const d = s.p[3]; d.x = 0; d.z = 4.8; const ev = run(s, .7, (t, i) => { i[A].shoot = t < .08; i[3].block = bite && t > .1 && t < .2; }); d.x = 0; d.z = 4.8; d.act.k = 'none'; d.missT = 9; d.beat = false; d.y = 0; return [ev.filter(e => e.k === 'won').length, s.contest(s.p[A])]; };
+  expect(go(true)).toEqual([1, 'open']); expect(go(false)).toEqual([0, 'hand']);
+});

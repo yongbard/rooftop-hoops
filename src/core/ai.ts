@@ -1,18 +1,20 @@
 import { MOVES, type Slot } from './moves.ts';
-import { ARC, DT, HOOP, L, RELEASE, W, clamp, dist, noInput, rng, shotChance, type Input, type Player, type Sim } from './sim.ts';
+import { ARC, DT, EDGE, HAND, HOOP, L, RELEASE, W, clamp, dist, noInput, rng, shotChance, type Input, type Player, type Sim } from './sim.ts';
 
-interface Mind { think: number; plan: 'none' | 'shot' | 'fake' | 'drive'; pt: number; until: number; dx: number; dz: number; crosses: number; spot: { x: number; z: number }; spotT: number; seen: number; jumpAt: number; passTo: number; hold: number; low: number }
+interface Mind { think: number; plan: 'none' | 'shot' | 'fake' | 'drive'; pt: number; until: number; dx: number; dz: number; crosses: number; spot: { x: number; z: number }; spotT: number; seen: number; jumpAt: number; passTo: number; hold: number; low: number; lostT: number }
 const SPOTS = [{ x: 0, z: 9 }, { x: -5.2, z: 7 }, { x: 5.2, z: 7 }, { x: -6.7, z: 2.4 }, { x: 6.7, z: 2.4 }, { x: -2.4, z: 3.4 }, { x: 2.4, z: 3.4 }];
 /** 팀 버릇. 1 이 보통. react 는 반응이 늦는 정도(초) */
 export interface Style { fake: number; drive: number; three: number; steal: number; bite: number; help: number; react: number }
 export const PLAIN: Style = { fake: 1, drive: 1, three: 1, steal: 1, bite: 1, help: 1, react: 0 };
+/** 수비가 떨어져 서는 거리, 슛마다 따라 뛸 확률, 기술을 쓰는 잦기. 다 같이 쉬지 않고 뛰면 제친 보람이 없다 */
+const GAP = 1.25, LEAP = .7, SKILL = .3, HELP = .4;
 export class Ai {
   mind: Mind[]; rand: () => number; mark = [3, 4, 5, 0, 1, 2]; markT = 0; shotNo = [0, 0, 0, 0, 0, 0]; wasShot = [false, false, false, false, false, false];
   /** 팀마다 페이크를 얼마나 쓰는지. 많이 쓰면 상대가 참기 시작한다 */
   fakeRate = [.4, .4];
   constructor(public s: Sim, seed: number, public human = -1, public style: [Style, Style] = [PLAIN, PLAIN]) {
     this.rand = rng(seed);
-    this.mind = s.p.map(() => ({ think: 0, plan: 'none', pt: 0, until: 0, dx: 0, dz: 0, crosses: 0, spot: SPOTS[0], spotT: 0, seen: 0, jumpAt: -1, passTo: -1, hold: 0, low: .5 }));
+    this.mind = s.p.map(() => ({ think: 0, plan: 'none', pt: 0, until: 0, dx: 0, dz: 0, crosses: 0, spot: SPOTS[0], spotT: 0, seen: 0, jumpAt: -1, passTo: -1, hold: 0, low: .5, lostT: 0 }));
   }
   observe() {
     const s = this.s;
@@ -46,14 +48,14 @@ export class Ai {
     if (id === 'haram' || id === 'baeksan') return !def;
     return c === p && (id !== 'jio' && id !== 'haeon' || dist(p, HOOP) > 5);
   }
-  near(p: Player) { return Math.min(...this.s.foes(p).filter(f => !['fall', 'stumble'].includes(f.act.k) && !f.beat && !(f.act.k === 'block' && f.act.t > .3)).map(f => dist(f, p)), 9); }
-  value(p: Player, gap: number) { const d = dist(p, HOOP); return shotChance(p.c, d, gap < .98 ? 'tight' : gap < 1.6 ? 'hand' : 'open', d < 2.6 ? 'good' : 'ok') * (d > ARC ? (this.s.rule.far ?? 3) * this.style[p.team].three : 2) * (d < 2.6 ? 1.05 : 1); }
+  near(p: Player) { return Math.min(...this.s.foes(p).filter(f => !['fall', 'stumble'].includes(f.act.k) && !f.beat && !(f.act.k === 'block' && f.act.t > .3)).map(f => dist(f, p) / this.s.behind(p, f) / (p.edge > 0 ? EDGE : 1)), 9); }
+  value(p: Player, gap: number) { const d = dist(p, HOOP); return shotChance(p.c, d, gap < .98 ? 'tight' : gap < HAND ? 'hand' : 'open', d < 2.6 ? 'good' : 'ok') * (d > ARC ? (this.s.rule.far ?? 3) * this.style[p.team].three : 2) * (d < 2.6 ? 1.05 : 1); }
   lane(a: Player, b: Player) { // 패스길에 가장 가까운 상대까지의 거리
     const dx = b.x - a.x, dz = b.z - a.z, n = dx * dx + dz * dz || 1;
     return Math.min(...this.s.foes(a).map(f => { const u = clamp(((f.x - a.x) * dx + (f.z - a.z) * dz) / n, .1, .92); return Math.hypot(a.x + dx * u - f.x, a.z + dz * u - f.z); }));
   }
   /** 더 가진 기술을 쓸 만한 때면 가끔 쓴다 */
-  extra(p: Player, slot: Slot, inp: Input) { const m = MOVES[p.c.id][slot]; if (this.rand() < (m.rate ?? .03) && this.s.ready(p, slot) && m.ai(this.s, p)) { inp.skill2 = true; return true; } return false; }
+  extra(p: Player, slot: Slot, inp: Input) { const m = MOVES[p.c.id][slot]; if (this.rand() < (m.rate ?? .03) * SKILL && this.s.ready(p, slot) && m.ai(this.s, p)) { inp.skill2 = true; return true; } return false; }
   attack(p: Player, inp: Input) {
     const s = this.s, m = this.mind[p.i], a = p.act, r = this.rand, st = this.style[p.team]; m.pt += DT;
     // 사람이 달라고 하면 하던 생각을 멈추고 준다. 패스길이 막혔을 때만 기다린다
@@ -76,7 +78,7 @@ export class Ai {
     // 생각하는 사이에는 골대 쪽을 보며 천천히 움직인다
     const d = dist(p, HOOP), gap = this.near(p); this.go(p, inp, p.x * .97, Math.max(6, p.z - .4)); inp.mx *= .4; inp.mz *= .4;
     if ((m.think -= DT) > 0 || a.k !== 'none') return; m.think = .16 + r() * .24;
-    const want = s.clock > 9 ? 1.18 : s.clock > 5 ? 1 : s.clock > 2.5 ? .75 : .2, own = this.value(p, gap);
+    const want = s.clock > 9 ? 1.33 : s.clock > 5 ? 1 : s.clock > 2.5 ? .75 : .2, own = this.value(p, gap);
     if (own > want || d < 1.9 && own > .7) {
       const wary = s.foes(p).some(f => f.y < .05 && dist(f, p) < 2 && f.act.k === 'none');
       if (wary && s.clock > 2 && r() < .38 * st.fake * (p.c.id === 'baroun' && p.pump < 2 ? 1.4 : 1)) this.plan(p, 'fake', 0); else this.plan(p, 'shot', d < 2.6 ? 1 : RELEASE + (r() + r() - 1) * .17 - (p.quickT > 0 ? .1 : 0)); return;
@@ -120,19 +122,20 @@ export class Ai {
     const lead = s.mates(p).concat(p).find(q => this.mark[q.i] === c.i)!, sh = c.act.k === 'shot' || c.act.k === 'fake';
     const lost = lead !== p && (lead.beat || lead.missT < .7 || ['block', 'fall', 'stumble'].includes(lead.act.k) || dist(lead, c) > 2.6 && dist(c, HOOP) < 5), called = s.mates(p).some(q => q.helpT > 0);
     const helper = lead !== p && s.mates(lead).filter(q => q.i !== this.human).sort((q, w) => dist(q, c) - dist(w, c))[0] === p;
-    if (helper && (lost || called && dist(c, HOOP) < 7.5)) { // 두 번째로 막으러 간다
+    m.lostT = lost ? m.lostT + DT : 0; // 동료가 뚫린 것을 알아채는 데 잠깐 걸린다
+    if (helper && (m.lostT > HELP / st.help || called && dist(c, HOOP) < 7.5)) { // 두 번째로 막으러 간다
       const t = toHoop(c, called && !lost ? 1.5 : .95); this.go(p, inp, t.x, t.z, .25);
       if (c.act.k === 'shot' && dist(p, c) < 1.45 * p.c.reach) {
-        if (m.seen !== this.shotNo[c.i]) { m.seen = this.shotNo[c.i]; m.jumpAt = (called ? .34 + r() * .12 : .42 + r() * .28 / st.help) + st.react; }
+        if (m.seen !== this.shotNo[c.i]) { m.seen = this.shotNo[c.i]; m.jumpAt = (called ? .34 + r() * .12 : r() < .9 ? .42 + r() * .28 / st.help : 9) + st.react; }
         if (c.act.t > m.jumpAt + (c.act.switched ? c.act.end - RELEASE : 0)) inp.block = true;
       } return;
     }
     if (man === c) {
-      const d = dist(p, c), t = toHoop(c, dist(c, HOOP) > 8 ? 1.9 : 1.2); this.go(p, inp, t.x + c.vx * .1, t.z + c.vz * .1, .3);
+      const d = dist(p, c), t = toHoop(c, dist(c, HOOP) > 8 ? 1.9 : GAP); this.go(p, inp, t.x + c.vx * .1, t.z + c.vz * .1, .3);
       if (m.hold < -.6 && d < 2.1 && r() < .02) m.hold = .5 + r() * .6; inp.hold = m.hold > 0 && d < 2.1;
       if (sh && d < 1.9) {
         if (m.seen !== this.shotNo[c.i]) { // 슛 동작을 처음 봤다: 속아서 바로 뛸지, 발이 뜨는 것을 보고 뛸지
-          m.seen = this.shotNo[c.i]; const bite = clamp((.62 - this.fakeRate[c.team] * .85) * st.bite, .08, .75); m.jumpAt = r() < bite ? .1 + r() * .12 : .4 + r() * .4 + st.react;
+          m.seen = this.shotNo[c.i]; const bite = clamp((.62 - this.fakeRate[c.team] * .85) * st.bite, .08, .75); m.jumpAt = r() < bite ? .1 + r() * .12 : r() < LEAP ? .4 + r() * .4 + st.react : 9;
         }
         if (c.act.t > m.jumpAt && (c.act.k === 'shot' || c.act.t < .28)) inp.block = true;
       } else if (d < 1.35 && r() < (c.heat > 1 || c.act.k === 'flub' ? 1.6 : .22) * st.steal * DT) inp.steal = true;
